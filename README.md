@@ -8,9 +8,9 @@ Requer Python 3.12+, Django 5.2+ e um Prometheus acessível pela API.
 ## Instalação
 
 ```bash
-uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.1.0
+uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.2.0
 # ou
-pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.1.0"
+pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.2.0"
 ```
 
 ## Configuração
