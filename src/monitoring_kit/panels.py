@@ -1,14 +1,11 @@
 import json
 import math
 import time
-from concurrent.futures import ThreadPoolExecutor
 from string import Template
 
 from . import conf, dashboard
-from .clients import clients
+from .clients import PrometheusClient
 from .utils import finite_float
-
-MAX_WORKERS = 8
 
 RANGES = {
     '15m': 15 * 60,
@@ -27,16 +24,13 @@ def _render(expression, **values):
 
 
 def stats():
-    client = clients.default
+    client = PrometheusClient()
     definitions = dashboard.load()['stats']
 
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [executor.submit(client.query, _render(stat['expression'])) for stat in definitions]
-
+    results = client.query_many([_render(stat['expression']) for stat in definitions])
     items = []
 
-    for stat, future in zip(definitions, futures, strict=True):
-        result = future.result()
+    for stat, result in zip(definitions, results, strict=True):
         value = None
 
         if result:
@@ -56,10 +50,9 @@ def stats():
 
 
 def targets():
-    active_targets = clients.default.active_targets()
+    active_targets = PrometheusClient().active_targets()
 
     job = conf.get('PROMETHEUS_JOB')
-
     items = []
 
     for target in active_targets:
@@ -83,34 +76,30 @@ def targets():
 
 
 def tables(range_key, limit):
-    client = clients.default
+    client = PrometheusClient()
 
     window = f'{RANGES[range_key]}s'
     definitions = dashboard.load()['tables']
+
     auth_views = conf.get('AUTH_VIEWS')
+    auth_matcher = json.dumps('|'.join(auth_views))
 
     if not auth_views:
         definitions = [
             table for table in definitions if 'auth_views' not in Template(table['expression']).get_identifiers()
         ]
 
-    auth_matcher = json.dumps('|'.join(auth_views))
+    expressions = [
+        _render(table['expression'], window=window, auth_views=auth_matcher, limit=limit) for table in definitions
+    ]
 
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [
-            executor.submit(
-                client.query,
-                _render(table['expression'], window=window, auth_views=auth_matcher, limit=limit),
-            )
-            for table in definitions
-        ]
-
+    results = client.query_many(expressions)
     items = []
 
-    for table, future in zip(definitions, futures, strict=True):
+    for table, result in zip(definitions, results, strict=True):
         rows = []
 
-        for entry in future.result():
+        for entry in result:
             metric = entry['metric']
             value = finite_float(entry['value'][1])
 
@@ -147,7 +136,7 @@ def tables(range_key, limit):
 
 
 def series(range_key, max_points):
-    client = clients.default
+    client = PrometheusClient()
 
     end = int(time.time())
     seconds = RANGES[range_key]
@@ -159,26 +148,16 @@ def series(range_key, max_points):
     window = f'{max(interval, step) * 4}s'
 
     definitions = dashboard.load()['panels']
-
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [
-            [
-                (
-                    item,
-                    executor.submit(client.query_range, _render(item['expression'], window=window), start, end, step),
-                )
-                for item in panel['series']
-            ]
-            for panel in definitions
-        ]
+    expressions = [_render(item['expression'], window=window) for panel in definitions for item in panel['series']]
+    results = iter(client.query_range_many(expressions, start, end, step))
 
     panels = []
 
-    for panel, queries in zip(definitions, futures, strict=True):
+    for panel in definitions:
         lines = []
-        results = ((item, entry) for item, future in queries for entry in future.result())
+        entries = ((item, entry) for item in panel['series'] for entry in next(results))
 
-        for item, entry in results:
+        for item, entry in entries:
             label = item.get('label')
             name = entry['metric'].get(label, '') if label else item['name']
             points = [

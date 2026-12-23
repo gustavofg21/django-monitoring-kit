@@ -37,26 +37,9 @@ class PrometheusUnavailableError(APIException):
     """O Prometheus não respondeu ou respondeu com erro.
 
     O DRF a transforma em uma resposta 503 com o código ``prometheus_unavailable``. A causa é
-    registrada no log pelo backend e não é enviada ao cliente.
+    registrada no log pelo cliente e não é enviada ao cliente.
     """
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_detail = 'Não foi possível consultar o Prometheus.'
     default_code = 'prometheus_unavailable'
-
-
-class InvalidPrometheusClient(ImproperlyConfigured):
-    """Uma entrada de ``PROMETHEUS_CLIENTS`` não pode ser transformada em um cliente."""
-
-    def __init__(self, msg, *, alias=None):
-        if alias is not None:
-            msg = f'PROMETHEUS_CLIENTS[{alias!r}]: {msg}'
-
-        super().__init__(msg)
-
-
-class PrometheusClientDoesNotExist(InvalidPrometheusClient, KeyError):
-    """``PROMETHEUS_CLIENTS`` não tem entrada para o alias solicitado."""
-
-    def __init__(self, *, alias):
-        super().__init__(f"The Prometheus client '{alias}' is not configured.")
