@@ -110,6 +110,7 @@ MONITORING_KIT = {
     'PERMISSION_CLASSES': ['minha_app.permissions.MinhaPermissao'],
     'JOB': 'api',
     'AUTH_VIEWS': ['login', 'token_refresh', 'admin:.*'],
+    'DASHBOARD': BASE_DIR / 'monitoring.json',
 }
 ```
 
@@ -119,6 +120,49 @@ MONITORING_KIT = {
 | `PERMISSION_CLASSES` | `IsAuthenticated` e `HasMonitoringPermission` | Substitui toda a verificação de acesso. Com ela, `ACCESS_PERMISSION` só vale se a lista incluir `monitoring_kit.permissions.HasMonitoringPermission`. |
 | `JOB`                | `None`                                        | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados. |
 | `AUTH_VIEWS`         | `['admin:.*']`                                | Nomes de rota (expressões regulares) da tabela "Autenticação e admin". Lista vazia remove a tabela.                                                   |
+| `DASHBOARD`          | `None`                                        | Caminho de um JSON que substitui os indicadores, gráficos e tabelas. Veja [Dashboard](#dashboard).                                                    |
+
+## Dashboard
+
+Os indicadores, gráficos e tabelas são definidos em um JSON. Para mudá-los, copie o
+[arquivo padrão](src/monitoring_kit/dashboard.json), edite a cópia e aponte `DASHBOARD` para ela. O arquivo informado
+**substitui o padrão por inteiro**.
+
+```json
+{
+  "panels": [
+    {
+      "key": "requests",
+      "title": "Requisições",
+      "description": "Requisições recebidas por segundo.",
+      "unit": "req/s",
+      "series": [
+        {
+          "name": "Requisições",
+          "expression": "sum(rate(django_http_requests_total_by_method_total{$job}[$window]))"
+        }
+      ]
+    }
+  ],
+  "stats": [],
+  "tables": []
+}
+```
+
+| Seção    | Campos                                                                                   | Variáveis                        |
+| -------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
+| `panels` | `key`, `title`, `description`, `unit`, `series`                                          | `$job`, `$window`                |
+| `stats`  | `key`, `label`, `unit`, `expression`                                                     | `$job`                           |
+| `tables` | `key`, `title`, `description`, `unit`, `name`, `name_label`, `value_label`, `expression` | `$job`, `$window`, `$auth_views` |
+
+- Cada item de `series` tem `expression` e, opcionalmente, `name` (nome da linha) ou `label` (rótulo da métrica que dá
+  nome a cada linha).
+- `$job` é o filtro definido por `JOB`, `$window` é o intervalo calculado a partir de `range` e `$auth_views` vem de
+  `AUTH_VIEWS`. Com `AUTH_VIEWS` vazio, as tabelas que usam `$auth_views` são omitidas.
+- Para um `$` literal no PromQL, escreva `$$`.
+- Em `tables`, `name` é o rótulo da métrica exibido em cada linha. Cada tabela mostra até 10 linhas, e os valores são
+  arredondados quando `unit` não é `s`.
+- O arquivo é validado quando a aplicação inicia, sem consultar o Prometheus: a sintaxe do PromQL não é verificada.
 
 ## Erros
 
@@ -126,11 +170,12 @@ MONITORING_KIT = {
 | ------------------------------------- | --------------------------------------------------------------------------------- |
 | `UnknownMonitoringSetting`            | `MONITORING_KIT` tem uma chave que não existe. O atributo `keys` lista as chaves. |
 | `InvalidMonitoringSettings`           | `MONITORING_KIT` não é um dicionário. É a classe base da anterior.                |
+| `InvalidDashboard`                    | O JSON do dashboard não existe ou é inválido.                                     |
 | `InvalidPrometheusClient`             | Uma entrada de `PROMETHEUS_CLIENTS` é inválida.                                   |
 | `PrometheusClientDoesNotExist`        | Falta a entrada `default` em `PROMETHEUS_CLIENTS`.                                |
 | `PrometheusUnavailableError`          | O Prometheus não respondeu. A API devolve 503.                                    |
 
-As duas primeiras impedem a aplicação de iniciar.
+As três primeiras impedem a aplicação de iniciar.
 
 ## Endpoints
 

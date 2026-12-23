@@ -2,10 +2,9 @@ import json
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from string import Template
 
-from . import conf
+from . import conf, dashboard
 from .clients import clients
 
 RANGES = {
@@ -22,296 +21,6 @@ MIN_RATE_WINDOW = 60
 MAX_WORKERS = 8
 TABLE_ROWS = 10
 
-REQUESTS_5XX = 'rate(django_http_responses_total_by_status_total{$job, status=~"5.."}[$window])'
-
-
-@dataclass(frozen=True)
-class Series:
-    name: str
-    expression: str
-    label: str | None = None
-
-
-@dataclass(frozen=True)
-class Panel:
-    key: str
-    title: str
-    description: str
-    unit: str
-    series: tuple[Series, ...]
-
-
-@dataclass(frozen=True)
-class Stat:
-    key: str
-    label: str
-    unit: str
-    expression: str
-
-
-@dataclass(frozen=True)
-class Table:
-    key: str
-    title: str
-    description: str
-    unit: str
-    name: str
-    name_label: str
-    value_label: str
-    expression: str
-
-
-PANELS = (
-    Panel(
-        key='requests',
-        title='Requisições',
-        description='Requisições recebidas pela API por segundo e as que terminaram em erro 5xx.',
-        unit='req/s',
-        series=(
-            Series(
-                'Requisições',
-                'sum(rate(django_http_requests_total_by_method_total{$job}[$window]))',
-            ),
-            Series(
-                'Erros 5xx',
-                f'sum({REQUESTS_5XX}) or vector(0)',
-            ),
-        ),
-    ),
-    Panel(
-        key='status',
-        title='Respostas por status',
-        description='Respostas da API por segundo, agrupadas pelo código HTTP.',
-        unit='resp/s',
-        series=(
-            Series(
-                '',
-                'sum by (status) (rate(django_http_responses_total_by_status_total{$job}[$window]))',
-                'status',
-            ),
-        ),
-    ),
-    Panel(
-        key='latency',
-        title='Latência das requisições',
-        description='Percentis do tempo de resposta da API, incluindo os middlewares.',
-        unit='s',
-        series=tuple(
-            Series(
-                f'p{percentile}',
-                'histogram_quantile('
-                f'{percentile / 100}, '
-                'sum by (le) (rate(django_http_requests_latency_including_middlewares_seconds_bucket{$job}[$window])))',
-            )
-            for percentile in (50, 95, 99)
-        ),
-    ),
-    Panel(
-        key='database_queries',
-        title='Consultas ao banco',
-        description='Consultas SQL executadas pela API por segundo e as que falharam.',
-        unit='consultas/s',
-        series=(
-            Series(
-                'Consultas',
-                'sum(rate(django_db_execute_total{$job}[$window]))',
-            ),
-            Series(
-                'Erros',
-                'sum(rate(django_db_errors_total{$job}[$window])) or vector(0)',
-            ),
-        ),
-    ),
-    Panel(
-        key='database_latency',
-        title='Latência do banco',
-        description='Percentis do tempo das consultas SQL.',
-        unit='s',
-        series=tuple(
-            Series(
-                f'p{percentile}',
-                'histogram_quantile('
-                f'{percentile / 100}, '
-                'sum by (le) (rate(django_db_query_duration_seconds_bucket{$job}[$window])))',
-            )
-            for percentile in (50, 95, 99)
-        ),
-    ),
-    Panel(
-        key='database_connections',
-        title='Conexões ao banco',
-        description='Novas conexões abertas com o banco de dados por segundo.',
-        unit='conexões/s',
-        series=(
-            Series(
-                'Novas conexões',
-                'sum(rate(django_db_new_connections_total{$job}[$window])) or vector(0)',
-            ),
-        ),
-    ),
-    Panel(
-        key='exceptions',
-        title='Exceções',
-        description='Exceções não tratadas pelas views da API, por segundo.',
-        unit='exceções/s',
-        series=(
-            Series(
-                'Exceções',
-                'sum(rate(django_http_exceptions_total_by_type_total{$job}[$window])) or vector(0)',
-            ),
-        ),
-    ),
-    Panel(
-        key='traffic',
-        title='Volume de dados',
-        description='Bytes recebidos nos corpos das requisições e enviados nas respostas, por segundo.',
-        unit='B/s',
-        series=(
-            Series(
-                'Recebido',
-                'sum(rate(django_http_requests_body_total_bytes_sum{$job}[$window]))',
-            ),
-            Series(
-                'Enviado',
-                'sum(rate(django_http_responses_body_total_bytes_sum{$job}[$window]))',
-            ),
-        ),
-    ),
-)
-
-STATS = (
-    Stat(
-        'requests',
-        'Requisições',
-        'req/s',
-        'sum(rate(django_http_requests_total_by_method_total{$job}[5m]))',
-    ),
-    Stat(
-        'error_ratio',
-        'Erros 5xx',
-        '%',
-        f'100 * (sum({REQUESTS_5XX.replace("$window", "5m")}) or vector(0)) '
-        '/ sum(rate(django_http_responses_total_by_status_total{$job}[5m]))',
-    ),
-    Stat(
-        'latency_p95',
-        'Latência p95',
-        's',
-        'histogram_quantile(0.95, sum by (le) (rate(django_http_requests_latency_including_middlewares_seconds_bucket{$job}[5m])))',
-    ),
-    Stat(
-        'fast_requests',
-        'Requisições rápidas',
-        '%',
-        '100 * sum(rate(django_http_requests_latency_including_middlewares_seconds_bucket{$job, le="0.25"}[5m])) '
-        '/ sum(rate(django_http_requests_latency_including_middlewares_seconds_count{$job}[5m]))',
-    ),
-    Stat(
-        'database_queries',
-        'Consultas ao banco',
-        'consultas/s',
-        'sum(rate(django_db_execute_total{$job}[5m]))',
-    ),
-    Stat(
-        'database_errors',
-        'Erros no banco',
-        'erros/s',
-        'sum(rate(django_db_errors_total{$job}[5m])) or vector(0)',
-    ),
-)
-
-EXCLUDE_SCRAPE = '$job, view!="prometheus-django-metrics"'
-
-TABLES = (
-    Table(
-        key='slowest',
-        title='Rotas mais lentas',
-        description='Latência p95 por rota e método.',
-        unit='s',
-        name='view',
-        name_label='Rota',
-        value_label='p95',
-        expression=(
-            'topk(10, histogram_quantile(0.95, sum by (le, view, method) '
-            f'(rate(django_http_requests_latency_seconds_by_view_method_bucket{{{EXCLUDE_SCRAPE}}}[$window]))))'
-        ),
-    ),
-    Table(
-        key='busiest',
-        title='Rotas mais usadas',
-        description='Requisições recebidas por rota e método.',
-        unit='requisições',
-        name='view',
-        name_label='Rota',
-        value_label='Requisições',
-        expression=(
-            'topk(10, sum by (view, method) '
-            f'(increase(django_http_requests_total_by_view_transport_method_total{{{EXCLUDE_SCRAPE}}}[$window])))'
-        ),
-    ),
-    Table(
-        key='errors',
-        title='Rotas com erros',
-        description='Respostas 4xx (exceto 401 e 403) e 5xx por rota, método e status.',
-        unit='respostas',
-        name='view',
-        name_label='Rota',
-        value_label='Respostas',
-        expression=(
-            'topk(10, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total'
-            f'{{{EXCLUDE_SCRAPE}, status=~"[45]..", status!~"401|403"}}[$window])))'
-        ),
-    ),
-    Table(
-        key='denied',
-        title='Acessos negados',
-        description='Respostas 401 e 403 por rota, método e status.',
-        unit='respostas',
-        name='view',
-        name_label='Rota',
-        value_label='Respostas',
-        expression=(
-            'topk(10, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total'
-            f'{{{EXCLUDE_SCRAPE}, status=~"401|403"}}[$window])))'
-        ),
-    ),
-    Table(
-        key='exceptions_type',
-        title='Exceções por tipo',
-        description='Exceções não tratadas pelas views, agrupadas pelo tipo.',
-        unit='exceções',
-        name='type',
-        name_label='Exceção',
-        value_label='Ocorrências',
-        expression='topk(10, sum by (type) (increase(django_http_exceptions_total_by_type_total{$job}[$window])))',
-    ),
-    Table(
-        key='exceptions_view',
-        title='Exceções por rota',
-        description='Exceções não tratadas, agrupadas pela rota que as lançou.',
-        unit='exceções',
-        name='view',
-        name_label='Rota',
-        value_label='Ocorrências',
-        expression='topk(10, sum by (view) (increase(django_http_exceptions_total_by_view_total{$job}[$window])))',
-    ),
-)
-
-
-AUTH_TABLE = Table(
-    key='auth',
-    title='Autenticação e admin',
-    description='Rotas de login e telas do admin, por método e status.',
-    unit='respostas',
-    name='view',
-    name_label='Rota',
-    value_label='Respostas',
-    expression=(
-        'topk(10, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total'
-        '{$job, view=~$auth_views}[$window])))'
-    ),
-)
-
 
 def _job_matcher():
     job = conf.get('JOB')
@@ -327,12 +36,12 @@ def _render(expression, **values):
 
 
 def _tables():
-    views = conf.get('AUTH_VIEWS')
+    tables = dashboard.load().tables
 
-    if not views:
-        return TABLES
+    if conf.get('AUTH_VIEWS'):
+        return tables
 
-    return (*TABLES, AUTH_TABLE)
+    return tuple(table for table in tables if 'auth_views' not in Template(table.expression).get_identifiers())
 
 
 def _number(raw):
@@ -346,13 +55,14 @@ def _number(raw):
 
 def stats():
     client = clients.default
+    definitions = dashboard.load().stats
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [executor.submit(client.query, _render(stat.expression)) for stat in STATS]
+        futures = [executor.submit(client.query, _render(stat.expression)) for stat in definitions]
 
     items = []
 
-    for stat, future in zip(STATS, futures, strict=True):
+    for stat, future in zip(definitions, futures, strict=True):
         result = future.result()
         value = None
 
@@ -463,21 +173,23 @@ def series(range_key):
     step = max(MIN_STEP, seconds // MAX_POINTS)
     window = f'{max(MIN_RATE_WINDOW, step * 4)}s'
 
+    definitions = dashboard.load().panels
     futures = {}
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        for panel in PANELS:
-            for item in panel.series:
-                expression = _render(item.expression, window=window)
-                futures[panel.key, item.name] = executor.submit(client.query_range, expression, start, end, step)
+        for panel in definitions:
+            futures[panel.key] = [
+                executor.submit(client.query_range, _render(item.expression, window=window), start, end, step)
+                for item in panel.series
+            ]
 
     panels = []
 
-    for panel in PANELS:
+    for panel in definitions:
         lines = []
 
-        for item in panel.series:
-            entries = futures[panel.key, item.name].result()
+        for item, future in zip(panel.series, futures[panel.key], strict=True):
+            entries = future.result()
 
             for entry in entries:
                 name = item.name

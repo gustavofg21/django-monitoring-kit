@@ -10,6 +10,7 @@ DEFAULTS = {
     'ACCESS_PERMISSION': 'monitoring_kit.view_monitoring',
     'JOB': None,
     'AUTH_VIEWS': ('admin:.*',),
+    'DASHBOARD': None,
 }
 
 
