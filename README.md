@@ -38,7 +38,7 @@ MONITORING_KIT = {
 }
 ```
 
-`PROMETHEUS_TIMEOUT` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 10. Mantenha-o abaixo do
+`PROMETHEUS_TIMEOUT` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 15. Mantenha-o abaixo do
 timeout do seu servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
 
 Sem o engine do `django_prometheus`, os painéis de banco ficam vazios. Há engines equivalentes para MySQL e SQLite.
@@ -115,7 +115,7 @@ MONITORING_KIT = {
 | Chave                 | Padrão                                        | Efeito                                                                                                                                                  |
 | --------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PROMETHEUS_URL`      | obrigatória                                   | Endereço do Prometheus. Usuário e senha podem ir na própria URL.                                                                                        |
-| `PROMETHEUS_TIMEOUT`  | `10`                                          | Limite, em segundos, de cada consulta.                                                                                                                  |
+| `PROMETHEUS_TIMEOUT`  | `15`                                          | Limite, em segundos, de cada consulta.                                                                                                                  |
 | `REQUIRED_PERMISSION` | `monitoring_kit.view_monitoring`              | Permissão exigida do usuário.                                                                                                                           |
 | `PERMISSION_CLASSES`  | `IsAuthenticated` e `HasMonitoringPermission` | Substitui toda a verificação de acesso. Com ela, `REQUIRED_PERMISSION` só vale se a lista incluir `monitoring_kit.permissions.HasMonitoringPermission`. |
 | `PROMETHEUS_JOB`      | `None`                                        | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados.   |
