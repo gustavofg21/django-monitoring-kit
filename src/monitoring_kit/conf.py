@@ -3,14 +3,15 @@ from django.conf import settings
 from .exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
 
 DEFAULTS = {
+    'PROMETHEUS_JOB': None,
+    'DASHBOARD_FILE': None,
+    'REQUIRED_PERMISSION': 'monitoring_kit.view_monitoring',
     'PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
         'monitoring_kit.permissions.HasMonitoringPermission',
     ),
-    'ACCESS_PERMISSION': 'monitoring_kit.view_monitoring',
-    'JOB': None,
     'AUTH_VIEWS': ('admin:.*',),
-    'DASHBOARD': None,
+    'SCRAPE_INTERVAL': 15,
 }
 
 
@@ -24,6 +25,11 @@ def user_settings():
 
     if unknown:
         raise UnknownMonitoringSetting(unknown, valid=DEFAULTS)
+
+    interval = configured.get('SCRAPE_INTERVAL', DEFAULTS['SCRAPE_INTERVAL'])
+
+    if type(interval) is not int or interval < 1:
+        raise InvalidMonitoringSettings("MONITORING_KIT['SCRAPE_INTERVAL'] must be a positive number of seconds.")
 
     return configured
 

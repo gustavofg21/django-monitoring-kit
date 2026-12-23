@@ -6,6 +6,9 @@ from string import Template
 
 from . import conf, dashboard
 from .clients import clients
+from .utils import finite_float
+
+MAX_WORKERS = 8
 
 RANGES = {
     '15m': 15 * 60,
@@ -15,50 +18,20 @@ RANGES = {
     '7d': 7 * 24 * 60 * 60,
 }
 
-MAX_POINTS = 120
-MIN_STEP = 15
-MIN_RATE_WINDOW = 60
-MAX_WORKERS = 8
-TABLE_ROWS = 10
-
-
-def _job_matcher():
-    job = conf.get('JOB')
-
-    if not job:
-        return 'job=~".*"'
-
-    return f'job={json.dumps(job)}'
-
 
 def _render(expression, **values):
-    return Template(expression).substitute(job=_job_matcher(), **values)
+    job = conf.get('PROMETHEUS_JOB')
+    job_matcher = f'job={json.dumps(job)}' if job else 'job=~".*"'
 
-
-def _tables():
-    tables = dashboard.load().tables
-
-    if conf.get('AUTH_VIEWS'):
-        return tables
-
-    return tuple(table for table in tables if 'auth_views' not in Template(table.expression).get_identifiers())
-
-
-def _number(raw):
-    value = float(raw)
-
-    if not math.isfinite(value):
-        return None
-
-    return value
+    return Template(expression).substitute(job=job_matcher, **values)
 
 
 def stats():
     client = clients.default
-    definitions = dashboard.load().stats
+    definitions = dashboard.load()['stats']
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = [executor.submit(client.query, _render(stat.expression)) for stat in definitions]
+        futures = [executor.submit(client.query, _render(stat['expression'])) for stat in definitions]
 
     items = []
 
@@ -68,13 +41,13 @@ def stats():
 
         if result:
             raw = result[0]['value'][1]
-            value = _number(raw)
+            value = finite_float(raw)
 
         items.append(
             {
-                'key': stat.key,
-                'label': stat.label,
-                'unit': stat.unit,
+                'key': stat['key'],
+                'label': stat['label'],
+                'unit': stat['unit'],
                 'value': value,
             }
         )
@@ -85,7 +58,7 @@ def stats():
 def targets():
     active_targets = clients.default.active_targets()
 
-    job = conf.get('JOB')
+    job = conf.get('PROMETHEUS_JOB')
 
     items = []
 
@@ -109,16 +82,26 @@ def targets():
     return items
 
 
-def tables(range_key):
+def tables(range_key, limit):
     client = clients.default
 
     window = f'{RANGES[range_key]}s'
-    definitions = _tables()
-    auth_views = json.dumps('|'.join(conf.get('AUTH_VIEWS')))
+    definitions = dashboard.load()['tables']
+    auth_views = conf.get('AUTH_VIEWS')
+
+    if not auth_views:
+        definitions = [
+            table for table in definitions if 'auth_views' not in Template(table['expression']).get_identifiers()
+        ]
+
+    auth_matcher = json.dumps('|'.join(auth_views))
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         futures = [
-            executor.submit(client.query, _render(table.expression, window=window, auth_views=auth_views))
+            executor.submit(
+                client.query,
+                _render(table['expression'], window=window, auth_views=auth_matcher, limit=limit),
+            )
             for table in definitions
         ]
 
@@ -129,9 +112,9 @@ def tables(range_key):
 
         for entry in future.result():
             metric = entry['metric']
-            value = _number(entry['value'][1])
+            value = finite_float(entry['value'][1])
 
-            if value is not None and table.unit != 's':
+            if value is not None and table['unit'] != 's':
                 value = round(value)
 
             if not value or value < 0:
@@ -139,7 +122,7 @@ def tables(range_key):
 
             rows.append(
                 {
-                    'name': metric.get(table.name, ''),
+                    'name': metric.get(table['name'], ''),
                     'method': metric.get('method'),
                     'status': metric.get('status'),
                     'value': value,
@@ -150,71 +133,68 @@ def tables(range_key):
 
         items.append(
             {
-                'key': table.key,
-                'title': table.title,
-                'description': table.description,
-                'unit': table.unit,
-                'name_label': table.name_label,
-                'value_label': table.value_label,
-                'rows': rows[:TABLE_ROWS],
+                'key': table['key'],
+                'title': table['title'],
+                'description': table['description'],
+                'unit': table['unit'],
+                'name_label': table['name_label'],
+                'value_label': table['value_label'],
+                'rows': rows[:limit],
             }
         )
 
     return {'range': range_key, 'tables': items}
 
 
-def series(range_key):
+def series(range_key, max_points):
     client = clients.default
 
     end = int(time.time())
     seconds = RANGES[range_key]
     start = end - seconds
 
-    step = max(MIN_STEP, seconds // MAX_POINTS)
-    window = f'{max(MIN_RATE_WINDOW, step * 4)}s'
+    interval = conf.get('SCRAPE_INTERVAL')
+    step = max(interval, math.ceil(seconds / max_points))
+    # O rate() precisa de ao menos duas amostras na janela; quatro intervalos toleram coletas perdidas.
+    window = f'{max(interval, step) * 4}s'
 
-    definitions = dashboard.load().panels
-    futures = {}
+    definitions = dashboard.load()['panels']
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        for panel in definitions:
-            futures[panel.key] = [
-                executor.submit(client.query_range, _render(item.expression, window=window), start, end, step)
-                for item in panel.series
+        futures = [
+            [
+                (
+                    item,
+                    executor.submit(client.query_range, _render(item['expression'], window=window), start, end, step),
+                )
+                for item in panel['series']
             ]
+            for panel in definitions
+        ]
 
     panels = []
 
-    for panel in definitions:
+    for panel, queries in zip(definitions, futures, strict=True):
         lines = []
+        results = ((item, entry) for item, future in queries for entry in future.result())
 
-        for item, future in zip(panel.series, futures[panel.key], strict=True):
-            entries = future.result()
+        for item, entry in results:
+            label = item.get('label')
+            name = entry['metric'].get(label, '') if label else item['name']
+            points = [
+                {'time': int(timestamp), 'value': value}
+                for timestamp, raw in entry['values']
+                if (value := finite_float(raw)) is not None
+            ]
 
-            for entry in entries:
-                name = item.name
-
-                if item.label:
-                    name = entry['metric'].get(item.label, '')
-
-                points = []
-
-                for timestamp, raw in entry['values']:
-                    value = _number(raw)
-
-                    if value is None:
-                        continue
-
-                    points.append({'time': int(timestamp), 'value': value})
-
-                lines.append({'name': name, 'points': points})
+            lines.append({'name': name, 'points': points})
 
         panels.append(
             {
-                'key': panel.key,
-                'title': panel.title,
-                'description': panel.description,
-                'unit': panel.unit,
+                'key': panel['key'],
+                'title': panel['title'],
+                'description': panel['description'],
+                'unit': panel['unit'],
                 'series': lines,
             }
         )

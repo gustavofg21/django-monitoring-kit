@@ -9,6 +9,7 @@ from .serializers import (
     SeriesQuerySerializer,
     SeriesSerializer,
     StatSerializer,
+    TablesQuerySerializer,
     TablesSerializer,
     TargetSerializer,
 )
@@ -26,24 +27,27 @@ from .serializers import (
     targets=extend_schema(
         request=None,
         responses=TargetSerializer(many=True),
-        description='Alvos que o Prometheus coleta e a saúde da última coleta. Restrito a quem tem permissão de ver o monitoramento.',
+        description=(
+            'Alvos que o Prometheus coleta e a saúde da última coleta. '
+            'Restrito a quem tem permissão de ver o monitoramento.'
+        ),
     ),
     series=extend_schema(
         parameters=[SeriesQuerySerializer],
         responses=SeriesSerializer,
         description=(
             'Séries temporais dos painéis de monitoramento no período `range` (`15m`, `1h`, `6h`, `24h` ou `7d`), '
-            'consultadas no Prometheus. Responde 503 `prometheus_unavailable` quando ele não responde. '
-            'Restrito a quem tem permissão de ver o monitoramento.'
+            'com até cerca de `max_points` pontos, consultadas no Prometheus. Responde 503 `prometheus_unavailable` '
+            'quando ele não responde. Restrito a quem tem permissão de ver o monitoramento.'
         ),
     ),
     tables=extend_schema(
-        parameters=[SeriesQuerySerializer],
+        parameters=[TablesQuerySerializer],
         responses=TablesSerializer,
         description=(
             'Rankings das rotas e das exceções da API no período `range` (`15m`, `1h`, `6h`, `24h` ou `7d`): '
-            'as 10 maiores linhas de cada tabela, consultadas no Prometheus. Responde 503 `prometheus_unavailable` '
-            'quando ele não responde. Restrito a quem tem permissão de ver o monitoramento.'
+            'as `limit` maiores linhas de cada tabela, consultadas no Prometheus. Responde 503 '
+            '`prometheus_unavailable` quando ele não responde. Restrito a quem tem permissão de ver o monitoramento.'
         ),
     ),
 )
@@ -64,11 +68,11 @@ class MonitoringViewSet(viewsets.ViewSet):
         query = SeriesQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
 
-        return Response(panels.series(query.validated_data['range']))
+        return Response(panels.series(query.validated_data['range'], query.validated_data['max_points']))
 
     @action(detail=False, methods=['get'])
     def tables(self, request):
-        query = SeriesQuerySerializer(data=request.query_params)
+        query = TablesQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
 
-        return Response(panels.tables(query.validated_data['range']))
+        return Response(panels.tables(query.validated_data['range'], query.validated_data['limit']))

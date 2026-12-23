@@ -172,7 +172,7 @@
       "name": "view",
       "name_label": "Rota",
       "value_label": "p95",
-      "expression": "topk(10, histogram_quantile(0.95, sum by (le, view, method) (rate(django_http_requests_latency_seconds_by_view_method_bucket{$job, view!=\"prometheus-django-metrics\"}[$window]))))"
+      "expression": "topk($limit, histogram_quantile(0.95, sum by (le, view, method) (rate(django_http_requests_latency_seconds_by_view_method_bucket{$job, view!=\"prometheus-django-metrics\"}[$window]))))"
     },
     {
       "key": "busiest",
@@ -182,7 +182,7 @@
       "name": "view",
       "name_label": "Rota",
       "value_label": "Requisições",
-      "expression": "topk(10, sum by (view, method) (increase(django_http_requests_total_by_view_transport_method_total{$job, view!=\"prometheus-django-metrics\"}[$window])))"
+      "expression": "topk($limit, sum by (view, method) (increase(django_http_requests_total_by_view_transport_method_total{$job, view!=\"prometheus-django-metrics\"}[$window])))"
     },
     {
       "key": "errors",
@@ -192,7 +192,7 @@
       "name": "view",
       "name_label": "Rota",
       "value_label": "Respostas",
-      "expression": "topk(10, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total{$job, view!=\"prometheus-django-metrics\", status=~\"[45]..\", status!~\"401|403\"}[$window])))"
+      "expression": "topk($limit, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total{$job, view!=\"prometheus-django-metrics\", status=~\"[45]..\", status!~\"401|403\"}[$window])))"
     },
     {
       "key": "denied",
@@ -202,7 +202,7 @@
       "name": "view",
       "name_label": "Rota",
       "value_label": "Respostas",
-      "expression": "topk(10, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total{$job, view!=\"prometheus-django-metrics\", status=~\"401|403\"}[$window])))"
+      "expression": "topk($limit, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total{$job, view!=\"prometheus-django-metrics\", status=~\"401|403\"}[$window])))"
     },
     {
       "key": "exceptions_type",
@@ -212,7 +212,7 @@
       "name": "type",
       "name_label": "Exceção",
       "value_label": "Ocorrências",
-      "expression": "topk(10, sum by (type) (increase(django_http_exceptions_total_by_type_total{$job}[$window])))"
+      "expression": "topk($limit, sum by (type) (increase(django_http_exceptions_total_by_type_total{$job}[$window])))"
     },
     {
       "key": "exceptions_view",
@@ -222,7 +222,7 @@
       "name": "view",
       "name_label": "Rota",
       "value_label": "Ocorrências",
-      "expression": "topk(10, sum by (view) (increase(django_http_exceptions_total_by_view_total{$job}[$window])))"
+      "expression": "topk($limit, sum by (view) (increase(django_http_exceptions_total_by_view_total{$job}[$window])))"
     },
     {
       "key": "auth",
@@ -232,7 +232,7 @@
       "name": "view",
       "name_label": "Rota",
       "value_label": "Respostas",
-      "expression": "topk(10, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total{$job, view=~$auth_views}[$window])))"
+      "expression": "topk($limit, sum by (view, method, status) (increase(django_http_responses_total_by_status_view_method_total{$job, view=~$auth_views}[$window])))"
     }
   ]
 }
