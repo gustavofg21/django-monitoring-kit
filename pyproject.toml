@@ -1,6 +1,6 @@
 [project]
 name = "django-monitoring-kit"
-version = "0.1.0"
+version = "0.2.0"
 description = "API de monitoramento para projetos Django + DRF, alimentada pelo Prometheus"
 readme = "README.md"
 requires-python = ">=3.12"
