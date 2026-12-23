@@ -1,7 +1,7 @@
 # django-monitoring-kit
 
 API de monitoramento para projetos Django + DRF. Ela consulta um Prometheus e devolve indicadores, séries temporais,
-rankings de rotas e a saúde das coletas. Não inclui tela.
+rankings de rotas e a saúde das coletas.
 
 Requer Python 3.12+, Django 5.2+ e um Prometheus acessível pela API.
 
@@ -37,11 +37,14 @@ PROMETHEUS_CLIENTS = {
     'default': {
         'OPTIONS': {
             'url': 'http://prometheus:9090',
-            'timeout': 30,
+            'timeout': 10,
         },
     },
 }
 ```
+
+`timeout` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 10. Mantenha-o abaixo do timeout do seu
+servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
 
 Sem o engine do `django_prometheus`, os painéis de banco ficam vazios. Há engines equivalentes para MySQL e SQLite.
 
@@ -110,23 +113,35 @@ MONITORING_KIT = {
 }
 ```
 
-| Chave | Padrão | Efeito |
-|---|---|---|
-| `ACCESS_PERMISSION` | `monitoring_kit.view_monitoring` | Permissão exigida do usuário. |
+| Chave                | Padrão                                        | Efeito                                                                                                                                                |
+| -------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ACCESS_PERMISSION`  | `monitoring_kit.view_monitoring`              | Permissão exigida do usuário.                                                                                                                         |
 | `PERMISSION_CLASSES` | `IsAuthenticated` e `HasMonitoringPermission` | Substitui toda a verificação de acesso. Com ela, `ACCESS_PERMISSION` só vale se a lista incluir `monitoring_kit.permissions.HasMonitoringPermission`. |
-| `JOB` | `None` | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados. |
-| `AUTH_VIEWS` | `['admin:.*']` | Nomes de rota (expressões regulares) da tabela "Autenticação e admin". Lista vazia remove a tabela. |
+| `JOB`                | `None`                                        | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados. |
+| `AUTH_VIEWS`         | `['admin:.*']`                                | Nomes de rota (expressões regulares) da tabela "Autenticação e admin". Lista vazia remove a tabela.                                                   |
+
+## Erros
+
+| Exceção (`monitoring_kit.exceptions`) | Quando acontece |
+|---|---|
+| `UnknownMonitoringSetting` | `MONITORING_KIT` tem uma chave que não existe. O atributo `keys` lista as chaves. |
+| `InvalidMonitoringSettings` | `MONITORING_KIT` não é um dicionário. É a classe base da anterior. |
+| `InvalidPrometheusClient` | Uma entrada de `PROMETHEUS_CLIENTS` é inválida. |
+| `PrometheusClientDoesNotExist` | Falta a entrada `default` em `PROMETHEUS_CLIENTS`. |
+| `PrometheusUnavailableError` | O Prometheus não respondeu. A API devolve 503. |
+
+As duas primeiras impedem a aplicação de iniciar.
 
 ## Endpoints
 
 Todos são `GET`, relativos ao prefixo escolhido no `include`.
 
-| Rota | Parâmetro | Resposta |
-|---|---|---|
-| `monitoring/stats/` | | `[{key, label, unit, value}]`, referente aos últimos 5 minutos |
-| `monitoring/targets/` | | `[{job, instance, health, last_scrape, last_scrape_seconds, last_error}]` |
-| `monitoring/series/` | `range` | `{range, step, panels: [{key, title, description, unit, series: [{name, points: [{time, value}]}]}]}` |
-| `monitoring/tables/` | `range` | `{range, tables: [{key, title, description, unit, name_label, value_label, rows: [{name, method, status, value}]}]}` |
+| Rota                  | Parâmetro | Resposta                                                                                                             |
+| --------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `monitoring/stats/`   |           | `[{key, label, unit, value}]`, referente aos últimos 5 minutos                                                       |
+| `monitoring/targets/` |           | `[{job, instance, health, last_scrape, last_scrape_seconds, last_error}]`                                            |
+| `monitoring/series/`  | `range`   | `{range, step, panels: [{key, title, description, unit, series: [{name, points: [{time, value}]}]}]}`                |
+| `monitoring/tables/`  | `range`   | `{range, tables: [{key, title, description, unit, name_label, value_label, rows: [{name, method, status, value}]}]}` |
 
 - `range`: `15m`, `1h` (padrão), `6h`, `24h` ou `7d`.
 - `time` é um timestamp Unix em segundos.

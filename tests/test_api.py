@@ -1,11 +1,14 @@
 from unittest import mock
 
 import requests
+from django.apps import apps
 from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from monitoring_kit import panels
+from monitoring_kit import conf, panels
+from monitoring_kit.backends.http import PrometheusBackend
+from monitoring_kit.exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
 
 ENDPOINTS = ('stats', 'targets', 'series', 'tables')
 
@@ -159,3 +162,25 @@ class MonitoringApiTests(TestCase):
             self.assertLogs('monitoring_kit', 'WARNING'),
         ):
             self.assert_status(503)
+
+
+class ConfigurationTests(TestCase):
+    @override_settings(MONITORING_KIT={'JOBS': 'shop', 'PERMISSION': 'auth.view_user'})
+    def test_unknown_keys_are_rejected(self):
+        with self.assertRaises(UnknownMonitoringSetting) as raised:
+            conf.get('JOB')
+
+        self.assertEqual(raised.exception.keys, ('JOBS', 'PERMISSION'))
+
+    @override_settings(MONITORING_KIT={'JOBS': 'shop'})
+    def test_unknown_keys_stop_the_application_at_startup(self):
+        with self.assertRaises(UnknownMonitoringSetting):
+            apps.get_app_config('monitoring_kit').ready()
+
+    @override_settings(MONITORING_KIT=['JOB'])
+    def test_setting_must_be_a_dict(self):
+        with self.assertRaises(InvalidMonitoringSettings):
+            conf.get('JOB')
+
+    def test_default_timeout_is_shorter_than_the_server_timeout(self):
+        self.assertEqual(PrometheusBackend(url='http://prometheus.test').timeout, 10.0)
