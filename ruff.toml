@@ -1,0 +1,17 @@
+target-version = "py312"
+extend-exclude = ["**/migrations/*"]
+
+[lint]
+select = [
+    "E",   # pycodestyle (erros)
+    "W",   # pycodestyle (avisos)
+    "F",   # Pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+    "DJ",  # flake8-django
+    "RUF", # regras próprias do Ruff
+]
+ignore = [
+    "RUF012", # atributos de classe mutáveis sem ClassVar (padrão no Django/DRF)
+]

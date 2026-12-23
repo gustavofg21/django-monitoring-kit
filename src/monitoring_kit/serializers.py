@@ -1,0 +1,69 @@
+from rest_framework import serializers
+
+from .panels import RANGES
+
+
+class SeriesQuerySerializer(serializers.Serializer):
+    range = serializers.ChoiceField(choices=list(RANGES), default='1h')
+
+
+class StatSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    unit = serializers.CharField()
+    value = serializers.FloatField(allow_null=True)
+
+
+class TargetSerializer(serializers.Serializer):
+    job = serializers.CharField()
+    instance = serializers.CharField()
+    health = serializers.ChoiceField(choices=['up', 'down', 'unknown'])
+    last_scrape = serializers.DateTimeField(allow_null=True)
+    last_scrape_seconds = serializers.FloatField(allow_null=True)
+    last_error = serializers.CharField(allow_blank=True)
+
+
+class PointSerializer(serializers.Serializer):
+    time = serializers.IntegerField()
+    value = serializers.FloatField()
+
+
+class LineSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    points = PointSerializer(many=True)
+
+
+class PanelSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    title = serializers.CharField()
+    description = serializers.CharField()
+    unit = serializers.CharField()
+    series = LineSerializer(many=True)
+
+
+class SeriesSerializer(serializers.Serializer):
+    range = serializers.ChoiceField(choices=list(RANGES))
+    step = serializers.IntegerField()
+    panels = PanelSerializer(many=True)
+
+
+class TableRowSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    method = serializers.CharField(allow_null=True)
+    status = serializers.CharField(allow_null=True)
+    value = serializers.FloatField()
+
+
+class TableSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    title = serializers.CharField()
+    description = serializers.CharField()
+    unit = serializers.CharField()
+    name_label = serializers.CharField()
+    value_label = serializers.CharField()
+    rows = TableRowSerializer(many=True)
+
+
+class TablesSerializer(serializers.Serializer):
+    range = serializers.ChoiceField(choices=list(RANGES))
+    tables = TableSerializer(many=True)
