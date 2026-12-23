@@ -49,6 +49,7 @@ Com um nome antigo em `MONITORING_KIT`, a aplicação não inicia e levanta `Unk
   `PROMETHEUS_TIMEOUT`, dentro de `MONITORING_KIT`.
 - **Quebra de compatibilidade:** `ACCESS_PERMISSION` passa a se chamar `REQUIRED_PERMISSION`, e `JOB` passa a se chamar
   `PROMETHEUS_JOB`.
+- O timeout padrão de cada consulta ao Prometheus passa de 10 para 15 segundos.
 - O kit passa a ser instalado direto do repositório no GitHub.
 
 ### Removido

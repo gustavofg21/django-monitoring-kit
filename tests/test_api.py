@@ -288,7 +288,7 @@ class ConfigurationTests(TestCase):
                 apps.get_app_config('monitoring_kit').ready()
 
     def test_default_timeout_is_shorter_than_the_server_timeout(self):
-        self.assertEqual(PrometheusClient().timeout, 10.0)
+        self.assertEqual(PrometheusClient().timeout, 15.0)
 
     @override_settings(MONITORING_KIT={})
     def test_prometheus_url_is_required(self):
