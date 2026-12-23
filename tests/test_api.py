@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import mock
 
 import requests
@@ -6,9 +9,9 @@ from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from monitoring_kit import conf, panels
+from monitoring_kit import conf, dashboard
 from monitoring_kit.backends.http import PrometheusBackend
-from monitoring_kit.exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
+from monitoring_kit.exceptions import InvalidDashboard, InvalidMonitoringSettings, UnknownMonitoringSetting
 
 ENDPOINTS = ('stats', 'targets', 'series', 'tables')
 
@@ -147,7 +150,23 @@ class MonitoringApiTests(TestCase):
 
         tables = self.get('tables').json()['tables']
 
-        self.assertEqual(len(tables), len(panels.TABLES))
+        self.assertNotIn('auth', [table['key'] for table in tables])
+        self.assertEqual(len(tables), len(dashboard.load().tables) - 1)
+
+    def test_dashboard_can_be_replaced(self):
+        self.login(User.objects.create_superuser('root'))
+        stat = {'key': 'up', 'label': 'No ar', 'unit': '', 'expression': 'up{$job}'}
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory, 'dashboard.json')
+            path.write_text(json.dumps({'stats': [stat]}), encoding='utf-8')
+
+            with override_settings(MONITORING_KIT={'DASHBOARD': path}):
+                self.assertEqual([item['key'] for item in self.get('stats').json()], ['up'])
+                self.assertEqual(self.get('series').json()['panels'], [])
+                self.assertEqual(self.get('tables').json()['tables'], [])
+
+        self.assertEqual(self.prometheus.expressions, ['up{job=~".*"}'])
 
     def test_unknown_range_is_rejected(self):
         self.login(User.objects.create_superuser('root'))
@@ -181,6 +200,37 @@ class ConfigurationTests(TestCase):
     def test_setting_must_be_a_dict(self):
         with self.assertRaises(InvalidMonitoringSettings):
             conf.get('JOB')
+
+    def test_invalid_dashboards_stop_the_application_at_startup(self):
+        stat = {'key': 'up', 'label': 'No ar', 'unit': '', 'expression': 'up'}
+        documents = {
+            'not json': '{',
+            'not an object': '[]',
+            'unknown section': json.dumps({'panel': []}),
+            'missing field': json.dumps({'stats': [{'key': 'up'}]}),
+            'unknown field': json.dumps({'stats': [{**stat, 'color': 'red'}]}),
+            'wrong type': json.dumps({'stats': [{**stat, 'unit': 1}]}),
+            'duplicated key': json.dumps({'stats': [stat, stat]}),
+            'unknown variable': json.dumps({'stats': [{**stat, 'expression': 'rate(up[$window])'}]}),
+            'loose dollar': json.dumps({'stats': [{**stat, 'expression': 'up{job=~"a$"}'}]}),
+        }
+
+        with TemporaryDirectory() as directory:
+            for index, (case, content) in enumerate(documents.items()):
+                path = Path(directory, f'{index}.json')
+                path.write_text(content, encoding='utf-8')
+
+                with (
+                    self.subTest(case=case),
+                    override_settings(MONITORING_KIT={'DASHBOARD': path}),
+                    self.assertRaises(InvalidDashboard),
+                ):
+                    apps.get_app_config('monitoring_kit').ready()
+
+    @override_settings(MONITORING_KIT={'DASHBOARD': 'missing.json'})
+    def test_missing_dashboard_is_rejected(self):
+        with self.assertRaises(InvalidDashboard):
+            dashboard.load()
 
     def test_default_timeout_is_shorter_than_the_server_timeout(self):
         self.assertEqual(PrometheusBackend(url='http://prometheus.test').timeout, 10.0)

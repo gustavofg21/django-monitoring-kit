@@ -4,21 +4,21 @@ from rest_framework.exceptions import APIException
 
 
 class InvalidMonitoringSettings(ImproperlyConfigured):
-    """The ``MONITORING_KIT`` setting cannot be used.
+    """A configuração ``MONITORING_KIT`` não pode ser usada.
 
-    Raised when the application starts, and again on access if the setting changes at runtime.
-    It is a configuration error: fix the settings module instead of catching it.
+    Lançada quando a aplicação inicia e novamente no acesso, se a configuração mudar em tempo de execução.
+    É um erro de configuração: corrija o módulo de settings em vez de capturá-la.
     """
 
 
 class UnknownMonitoringSetting(InvalidMonitoringSettings):
-    """``MONITORING_KIT`` has keys that the kit does not read, usually because of a typo.
+    """``MONITORING_KIT`` tem chaves que o kit não lê, geralmente por erro de digitação.
 
-    Ignoring them would silently apply the defaults: a misspelled ``JOB``, for instance,
-    would add up the metrics of every application scraped by Prometheus.
+    Ignorá-las aplicaria os padrões sem avisar: um ``JOB`` escrito errado, por exemplo,
+    somaria as métricas de todas as aplicações coletadas pelo Prometheus.
 
     Attributes:
-        keys: The unrecognized keys, sorted.
+        keys: As chaves não reconhecidas, em ordem.
     """
 
     def __init__(self, keys, *, valid):
@@ -29,11 +29,15 @@ class UnknownMonitoringSetting(InvalidMonitoringSettings):
         super().__init__(f'MONITORING_KIT has unknown keys: {unknown}. Valid keys are: {expected}.')
 
 
-class PrometheusUnavailableError(APIException):
-    """Prometheus did not answer, or answered with an error.
+class InvalidDashboard(InvalidMonitoringSettings):
+    """O arquivo do dashboard não pode ser lido, não é um JSON válido ou não segue o formato esperado."""
 
-    DRF turns it into a 503 response with the ``prometheus_unavailable`` code. The cause is
-    logged by the backend and is not sent to the client.
+
+class PrometheusUnavailableError(APIException):
+    """O Prometheus não respondeu ou respondeu com erro.
+
+    O DRF a transforma em uma resposta 503 com o código ``prometheus_unavailable``. A causa é
+    registrada no log pelo backend e não é enviada ao cliente.
     """
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -42,7 +46,7 @@ class PrometheusUnavailableError(APIException):
 
 
 class InvalidPrometheusClient(ImproperlyConfigured):
-    """An entry of ``PROMETHEUS_CLIENTS`` cannot be turned into a client."""
+    """Uma entrada de ``PROMETHEUS_CLIENTS`` não pode ser transformada em um cliente."""
 
     def __init__(self, msg, *, alias=None):
         if alias is not None:
@@ -52,7 +56,7 @@ class InvalidPrometheusClient(ImproperlyConfigured):
 
 
 class PrometheusClientDoesNotExist(InvalidPrometheusClient, KeyError):
-    """``PROMETHEUS_CLIENTS`` has no entry for the requested alias."""
+    """``PROMETHEUS_CLIENTS`` não tem entrada para o alias solicitado."""
 
     def __init__(self, *, alias):
         super().__init__(f"The Prometheus client '{alias}' is not configured.")
