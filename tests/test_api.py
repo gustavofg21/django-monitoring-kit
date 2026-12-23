@@ -5,12 +5,13 @@ from unittest import mock
 
 import requests
 from django.apps import apps
+from django.conf import settings
 from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from monitoring_kit import conf, dashboard
-from monitoring_kit.backends.http import PrometheusBackend
+from monitoring_kit.clients import PrometheusClient
 from monitoring_kit.exceptions import InvalidDashboard, InvalidMonitoringSettings, UnknownMonitoringSetting
 
 ENDPOINTS = ('stats', 'targets', 'series', 'tables')
@@ -40,7 +41,7 @@ class FakePrometheus:
 class MonitoringApiTests(TestCase):
     def setUp(self):
         self.prometheus = FakePrometheus()
-        patcher = mock.patch('monitoring_kit.backends.http.requests.get', self.prometheus)
+        patcher = mock.patch('monitoring_kit.clients.requests.get', self.prometheus)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -91,7 +92,7 @@ class MonitoringApiTests(TestCase):
 
         self.assert_status(200)
 
-    @override_settings(MONITORING_KIT={'REQUIRED_PERMISSION': 'auth.view_user'})
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'REQUIRED_PERMISSION': 'auth.view_user'})
     def test_permission_can_be_replaced(self):
         self.user.user_permissions.add(self.permission())
         self.login()
@@ -101,7 +102,7 @@ class MonitoringApiTests(TestCase):
         self.login()
         self.assert_status(200)
 
-    @override_settings(MONITORING_KIT={'PERMISSION_CLASSES': ['rest_framework.permissions.IsAdminUser']})
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'PERMISSION_CLASSES': ['rest_framework.permissions.IsAdminUser']})
     def test_permission_classes_can_be_replaced(self):
         self.user.is_staff = True
         self.user.save()
@@ -122,7 +123,7 @@ class MonitoringApiTests(TestCase):
                 self.assertNotIn('$', expression)
                 self.assertIn('job=~".*"', expression)
 
-    @override_settings(MONITORING_KIT={'PROMETHEUS_JOB': 'shop'})
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'PROMETHEUS_JOB': 'shop'})
     def test_job_restricts_queries_and_targets(self):
         self.login(User.objects.create_superuser('root'))
 
@@ -135,7 +136,7 @@ class MonitoringApiTests(TestCase):
 
         self.assertEqual([item['job'] for item in self.get('targets').json()], ['shop'])
 
-    @override_settings(MONITORING_KIT={'AUTH_VIEWS': ['login', 'admin:.*']})
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'AUTH_VIEWS': ['login', 'admin:.*']})
     def test_auth_table_uses_configured_views(self):
         self.login(User.objects.create_superuser('root'))
 
@@ -144,7 +145,7 @@ class MonitoringApiTests(TestCase):
         self.assertIn('auth', [table['key'] for table in tables])
         self.assertTrue(any('view=~"login|admin:.*"' in expression for expression in self.prometheus.expressions))
 
-    @override_settings(MONITORING_KIT={'AUTH_VIEWS': []})
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'AUTH_VIEWS': []})
     def test_auth_table_can_be_disabled(self):
         self.login(User.objects.create_superuser('root'))
 
@@ -161,7 +162,7 @@ class MonitoringApiTests(TestCase):
             path = Path(directory, 'dashboard.json')
             path.write_text(json.dumps({'stats': [stat]}), encoding='utf-8')
 
-            with override_settings(MONITORING_KIT={'DASHBOARD_FILE': path}):
+            with override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'DASHBOARD_FILE': path}):
                 self.assertEqual([item['key'] for item in self.get('stats').json()], ['up'])
                 self.assertEqual(self.get('series').json()['panels'], [])
                 self.assertEqual(self.get('tables').json()['tables'], [])
@@ -184,7 +185,7 @@ class MonitoringApiTests(TestCase):
 
         self.assertEqual(response.json()['step'], 173)
 
-    @override_settings(MONITORING_KIT={'SCRAPE_INTERVAL': 60})
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'SCRAPE_INTERVAL': 60})
     def test_scrape_interval_sets_the_minimum_step_and_window(self):
         self.login(User.objects.create_superuser('root'))
 
@@ -219,7 +220,7 @@ class MonitoringApiTests(TestCase):
         self.login(User.objects.create_superuser('root'))
 
         with (
-            mock.patch('monitoring_kit.backends.http.requests.get', side_effect=requests.ConnectionError),
+            mock.patch('monitoring_kit.clients.requests.get', side_effect=requests.ConnectionError),
             self.assertLogs('monitoring_kit', 'WARNING'),
         ):
             self.assert_status(503)
@@ -287,4 +288,9 @@ class ConfigurationTests(TestCase):
                 apps.get_app_config('monitoring_kit').ready()
 
     def test_default_timeout_is_shorter_than_the_server_timeout(self):
-        self.assertEqual(PrometheusBackend(url='http://prometheus.test').timeout, 10.0)
+        self.assertEqual(PrometheusClient().timeout, 10.0)
+
+    @override_settings(MONITORING_KIT={})
+    def test_prometheus_url_is_required(self):
+        with self.assertRaises(InvalidMonitoringSettings):
+            PrometheusClient()

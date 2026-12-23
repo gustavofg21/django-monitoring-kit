@@ -17,8 +17,6 @@ DATABASES = {
     }
 }
 
-PROMETHEUS_CLIENTS = {
-    'default': {
-        'OPTIONS': {'url': 'http://prometheus.test:9090'},
-    }
+MONITORING_KIT = {
+    'PROMETHEUS_URL': 'http://prometheus.test:9090',
 }

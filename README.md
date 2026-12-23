@@ -33,18 +33,13 @@ MIDDLEWARE = [
 
 DATABASES['default']['ENGINE'] = 'django_prometheus.db.backends.postgresql'
 
-PROMETHEUS_CLIENTS = {
-    'default': {
-        'OPTIONS': {
-            'url': 'http://prometheus:9090',
-            'timeout': 10,
-        },
-    },
+MONITORING_KIT = {
+    'PROMETHEUS_URL': 'http://prometheus:9090',
 }
 ```
 
-`timeout` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 10. Mantenha-o abaixo do timeout do seu
-servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
+`PROMETHEUS_TIMEOUT` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 10. Mantenha-o abaixo do
+timeout do seu servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
 
 Sem o engine do `django_prometheus`, os painéis de banco ficam vazios. Há engines equivalentes para MySQL e SQLite.
 
@@ -102,10 +97,12 @@ user.user_permissions.add(permission)
 
 ## Opções
 
-Todas são opcionais:
+Só `PROMETHEUS_URL` é obrigatória:
 
 ```python
 MONITORING_KIT = {
+    'PROMETHEUS_URL': 'http://prometheus:9090',
+    'PROMETHEUS_TIMEOUT': 10,
     'REQUIRED_PERMISSION': 'minha_app.ver_painel',
     'PERMISSION_CLASSES': ['minha_app.permissions.MinhaPermissao'],
     'PROMETHEUS_JOB': 'api',
@@ -117,6 +114,8 @@ MONITORING_KIT = {
 
 | Chave                 | Padrão                                        | Efeito                                                                                                                                                  |
 | --------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PROMETHEUS_URL`      | obrigatória                                   | Endereço do Prometheus. Usuário e senha podem ir na própria URL.                                                                                        |
+| `PROMETHEUS_TIMEOUT`  | `10`                                          | Limite, em segundos, de cada consulta.                                                                                                                  |
 | `REQUIRED_PERMISSION` | `monitoring_kit.view_monitoring`              | Permissão exigida do usuário.                                                                                                                           |
 | `PERMISSION_CLASSES`  | `IsAuthenticated` e `HasMonitoringPermission` | Substitui toda a verificação de acesso. Com ela, `REQUIRED_PERMISSION` só vale se a lista incluir `monitoring_kit.permissions.HasMonitoringPermission`. |
 | `PROMETHEUS_JOB`      | `None`                                        | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados.   |
@@ -171,13 +170,11 @@ Os indicadores, gráficos e tabelas são definidos em um JSON. Para mudá-los, c
 | Exceção (`monitoring_kit.exceptions`) | Quando acontece                                                                   |
 | ------------------------------------- | --------------------------------------------------------------------------------- |
 | `UnknownMonitoringSetting`            | `MONITORING_KIT` tem uma chave que não existe. O atributo `keys` lista as chaves. |
-| `InvalidMonitoringSettings`           | `MONITORING_KIT` não é um dicionário. É a classe base da anterior.                |
+| `InvalidMonitoringSettings`           | Valor inválido ou falta `PROMETHEUS_URL`. É a classe base da anterior.            |
 | `InvalidDashboard`                    | O JSON do dashboard não existe ou é inválido.                                     |
-| `InvalidPrometheusClient`             | Uma entrada de `PROMETHEUS_CLIENTS` é inválida.                                   |
-| `PrometheusClientDoesNotExist`        | Falta a entrada `default` em `PROMETHEUS_CLIENTS`.                                |
 | `PrometheusUnavailableError`          | O Prometheus não respondeu. A API devolve 503.                                    |
 
-As três primeiras impedem a aplicação de iniciar.
+As três primeiras impedem a aplicação de iniciar, exceto quando falta `PROMETHEUS_URL`: o erro surge na primeira consulta.
 
 ## Endpoints
 

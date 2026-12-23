@@ -3,8 +3,10 @@ from django.conf import settings
 from .exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
 
 DEFAULTS = {
-    'PROMETHEUS_JOB': None,
     'DASHBOARD_FILE': None,
+    'PROMETHEUS_JOB': None,
+    'PROMETHEUS_URL': None,
+    'PROMETHEUS_TIMEOUT': 15.0,
     'REQUIRED_PERMISSION': 'monitoring_kit.view_monitoring',
     'PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
