@@ -16,3 +16,6 @@ select = [
 ignore = [
     "RUF012", # atributos de classe mutáveis sem ClassVar (padrão no Django/DRF)
 ]
+
+[format]
+quote-style="single"
