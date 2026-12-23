@@ -1,0 +1,119 @@
+import json
+from collections.abc import Mapping
+from pathlib import Path
+from string import Template
+
+from rest_framework import serializers
+
+from . import conf
+from .exceptions import InvalidDashboard
+
+DEFAULT_PATH = Path(__file__).with_name('dashboard.json')
+
+
+class StringField(serializers.CharField):
+    """``CharField`` que recusa números em vez de convertê-los em texto."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            self.fail('invalid')
+
+        return super().to_internal_value(data)
+
+
+class StrictSerializer(serializers.Serializer):
+    """Serializer que recusa campos não declarados, que o DRF descartaria sem avisar."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            unknown = data.keys() - self.fields.keys()
+
+            if unknown:
+                raise serializers.ValidationError({name: ['Unknown field.'] for name in sorted(unknown)})
+
+        return super().to_internal_value(data)
+
+
+class ExpressionSerializer(StrictSerializer):
+    """Base das definições com uma consulta PromQL que aceita as variáveis de ``variables``."""
+
+    variables = ()
+
+    expression = StringField()
+
+    def validate_expression(self, expression):
+        try:
+            Template(expression).substitute(dict.fromkeys(self.variables, ''))
+        except KeyError as error:
+            allowed = ', '.join(f'${name}' for name in self.variables)
+            raise serializers.ValidationError(f'Uses ${error.args[0]}; only {allowed} are available.') from None
+        except ValueError:
+            raise serializers.ValidationError('Has a loose "$"; write "$$" for a literal one.') from None
+
+        return expression
+
+
+class SeriesDefinitionSerializer(ExpressionSerializer):
+    variables = ('job', 'window')
+
+    name = StringField(allow_blank=True, default='')
+    label = StringField(required=False)
+
+
+class PanelDefinitionSerializer(StrictSerializer):
+    key = StringField()
+    title = StringField()
+    description = StringField(allow_blank=True)
+    unit = StringField(allow_blank=True)
+    series = SeriesDefinitionSerializer(many=True, allow_empty=False)
+
+
+class StatDefinitionSerializer(ExpressionSerializer):
+    variables = ('job',)
+
+    key = StringField()
+    label = StringField()
+    unit = StringField(allow_blank=True)
+
+
+class TableDefinitionSerializer(ExpressionSerializer):
+    variables = ('job', 'window', 'auth_views', 'limit')
+
+    key = StringField()
+    title = StringField()
+    description = StringField(allow_blank=True)
+    unit = StringField(allow_blank=True)
+    name = StringField()
+    name_label = StringField()
+    value_label = StringField()
+
+
+class DashboardSerializer(StrictSerializer):
+    panels = PanelDefinitionSerializer(many=True, default=list)
+    stats = StatDefinitionSerializer(many=True, default=list)
+    tables = TableDefinitionSerializer(many=True, default=list)
+
+    def validate(self, attrs):
+        for section, items in attrs.items():
+            if len(items) != len({item['key'] for item in items}):
+                raise serializers.ValidationError({section: ['Every "key" must be unique.']})
+
+        return attrs
+
+
+def load():
+    """Retorna o dashboard de ``MONITORING_KIT['DASHBOARD_FILE']`` ou o que acompanha o kit."""
+    path = str(conf.get('DASHBOARD_FILE') or DEFAULT_PATH)
+    prefix = f'MONITORING_KIT dashboard {path!r}'
+
+    try:
+        document = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise InvalidDashboard(f'{prefix}: {error}') from error
+
+    serializer = DashboardSerializer(data=document)
+
+    if not serializer.is_valid():
+        raise InvalidDashboard(f'{prefix}: {json.dumps(serializer.errors, ensure_ascii=False)}')
+
+    return serializer.validated_data
