@@ -1,43 +1,83 @@
-from django.conf import settings
-from django.utils.module_loading import import_string
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
-from .exceptions import InvalidPrometheusClient, PrometheusClientDoesNotExist
+import requests
 
-DEFAULT_CLIENT_ALIAS = 'default'
-DEFAULT_CLIENT_BACKEND = 'monitoring_kit.backends.http.PrometheusBackend'
+from . import conf
+from .exceptions import InvalidMonitoringSettings, PrometheusUnavailableError
+
+logger = logging.getLogger(__name__)
+
+MAX_WORKERS = 8
 
 
-class PrometheusClientsHandler:
-    def __getitem__(self, alias):
-        return self.create_client(alias)
+class PrometheusClient:
+    """Cliente da API HTTP do Prometheus definido em ``MONITORING_KIT['PROMETHEUS_URL']``."""
 
-    @property
-    def default(self):
-        return self[DEFAULT_CLIENT_ALIAS]
+    def __init__(self):
+        url = conf.get('PROMETHEUS_URL')
 
-    @property
-    def settings(self):
-        return getattr(settings, 'PROMETHEUS_CLIENTS', {})
+        if not url:
+            raise InvalidMonitoringSettings("MONITORING_KIT['PROMETHEUS_URL'] is required.")
 
-    def create_client(self, alias):
-        try:
-            config = self.settings[alias]
-        except KeyError:
-            raise PrometheusClientDoesNotExist(alias=alias) from None
+        self.url = url.rstrip('/')
+        self.timeout = conf.get('PROMETHEUS_TIMEOUT')
 
-        options = config.get('OPTIONS', {})
-
-        if 'alias' in options:
-            raise InvalidPrometheusClient("OPTIONS must not define 'alias'.", alias=alias)
-
-        backend_path = config.get('BACKEND', DEFAULT_CLIENT_BACKEND)
+    def get(self, path, params=None):
+        url = f'{self.url}/api/v1/{path}'
 
         try:
-            backend_class = import_string(backend_path)
-        except ImportError as error:
-            raise InvalidPrometheusClient(f'Could not find BACKEND {backend_path!r}: {error}', alias=alias) from error
+            response = requests.get(url, params=params, timeout=self.timeout)
+            response.raise_for_status()
+            body = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            logger.warning('Prometheus request to %s failed: %s', path, exc)
+            raise PrometheusUnavailableError from exc
 
-        return backend_class(alias=alias, **options)
+        status = body.get('status')
+        if status != 'success':
+            error = body.get('error')
+            logger.warning('Prometheus answered %s to %s: %s', status, path, error)
+            raise PrometheusUnavailableError
 
+        return body['data']
 
-clients = PrometheusClientsHandler()
+    def query(self, expression):
+        params = {
+            'query': expression,
+        }
+
+        data = self.get('query', params)
+        return data['result']
+
+    def query_many(self, expressions):
+        """Executa as consultas em paralelo e retorna os resultados na ordem de ``expressions``."""
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+            return list(executor.map(self.query, expressions))
+
+    def query_range(self, expression, start, end, step):
+        params = {
+            'query': expression,
+            'start': start,
+            'end': end,
+            'step': step,
+        }
+
+        data = self.get('query_range', params)
+        return data['result']
+
+    def query_range_many(self, expressions, start, end, step):
+        """Como ``query_many``, para consultas ao longo do período de ``start`` a ``end``."""
+        query = partial(self.query_range, start=start, end=end, step=step)
+
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+            return list(executor.map(query, expressions))
+
+    def active_targets(self):
+        params = {
+            'state': 'active',
+        }
+
+        data = self.get('targets', params)
+        return data['activeTargets']

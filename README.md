@@ -8,9 +8,9 @@ Requer Python 3.12+, Django 5.2+ e um Prometheus acessível pela API.
 ## Instalação
 
 ```bash
-uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.1.0
+uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.2.0
 # ou
-pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.1.0"
+pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.2.0"
 ```
 
 ## Configuração
@@ -33,18 +33,13 @@ MIDDLEWARE = [
 
 DATABASES['default']['ENGINE'] = 'django_prometheus.db.backends.postgresql'
 
-PROMETHEUS_CLIENTS = {
-    'default': {
-        'OPTIONS': {
-            'url': 'http://prometheus:9090',
-            'timeout': 10,
-        },
-    },
+MONITORING_KIT = {
+    'PROMETHEUS_URL': 'http://prometheus:9090',
 }
 ```
 
-`timeout` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 10. Mantenha-o abaixo do timeout do seu
-servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
+`PROMETHEUS_TIMEOUT` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 15. Mantenha-o abaixo do
+timeout do seu servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
 
 Sem o engine do `django_prometheus`, os painéis de banco ficam vazios. Há engines equivalentes para MySQL e SQLite.
 
@@ -102,48 +97,101 @@ user.user_permissions.add(permission)
 
 ## Opções
 
-Todas são opcionais:
+Só `PROMETHEUS_URL` é obrigatória:
 
 ```python
 MONITORING_KIT = {
-    'ACCESS_PERMISSION': 'minha_app.ver_painel',
+    'PROMETHEUS_URL': 'http://prometheus:9090',
+    'PROMETHEUS_TIMEOUT': 10,
+    'REQUIRED_PERMISSION': 'minha_app.ver_painel',
     'PERMISSION_CLASSES': ['minha_app.permissions.MinhaPermissao'],
-    'JOB': 'api',
+    'PROMETHEUS_JOB': 'api',
     'AUTH_VIEWS': ['login', 'token_refresh', 'admin:.*'],
+    'DASHBOARD_FILE': BASE_DIR / 'monitoring.json',
+    'SCRAPE_INTERVAL': 15,
 }
 ```
 
-| Chave                | Padrão                                        | Efeito                                                                                                                                                |
-| -------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ACCESS_PERMISSION`  | `monitoring_kit.view_monitoring`              | Permissão exigida do usuário.                                                                                                                         |
-| `PERMISSION_CLASSES` | `IsAuthenticated` e `HasMonitoringPermission` | Substitui toda a verificação de acesso. Com ela, `ACCESS_PERMISSION` só vale se a lista incluir `monitoring_kit.permissions.HasMonitoringPermission`. |
-| `JOB`                | `None`                                        | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados. |
-| `AUTH_VIEWS`         | `['admin:.*']`                                | Nomes de rota (expressões regulares) da tabela "Autenticação e admin". Lista vazia remove a tabela.                                                   |
+| Chave                 | Padrão                                        | Efeito                                                                                                                                                  |
+| --------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PROMETHEUS_URL`      | obrigatória                                   | Endereço do Prometheus. Usuário e senha podem ir na própria URL.                                                                                        |
+| `PROMETHEUS_TIMEOUT`  | `15`                                          | Limite, em segundos, de cada consulta.                                                                                                                  |
+| `REQUIRED_PERMISSION` | `monitoring_kit.view_monitoring`              | Permissão exigida do usuário.                                                                                                                           |
+| `PERMISSION_CLASSES`  | `IsAuthenticated` e `HasMonitoringPermission` | Substitui toda a verificação de acesso. Com ela, `REQUIRED_PERMISSION` só vale se a lista incluir `monitoring_kit.permissions.HasMonitoringPermission`. |
+| `PROMETHEUS_JOB`      | `None`                                        | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados.   |
+| `AUTH_VIEWS`          | `['admin:.*']`                                | Nomes de rota (expressões regulares) da tabela "Autenticação e admin". Lista vazia remove a tabela.                                                     |
+| `DASHBOARD_FILE`      | `None`                                        | Caminho de um JSON que substitui os indicadores, gráficos e tabelas. Veja [Dashboard](#dashboard).                                                      |
+| `SCRAPE_INTERVAL`     | `15`                                          | `scrape_interval` do Prometheus, em segundos. Define o menor `step` e a menor janela do `rate()`.                                                       |
+
+## Dashboard
+
+Os indicadores, gráficos e tabelas são definidos em um JSON. Para mudá-los, copie o
+[arquivo padrão](src/monitoring_kit/dashboard.json), edite a cópia e aponte `DASHBOARD_FILE` para ela. O arquivo informado
+**substitui o padrão por inteiro**.
+
+```json
+{
+  "panels": [
+    {
+      "key": "requests",
+      "title": "Requisições",
+      "description": "Requisições recebidas por segundo.",
+      "unit": "req/s",
+      "series": [
+        {
+          "name": "Requisições",
+          "expression": "sum(rate(django_http_requests_total_by_method_total{$job}[$window]))"
+        }
+      ]
+    }
+  ],
+  "stats": [],
+  "tables": []
+}
+```
+
+| Seção    | Campos                                                                                   | Variáveis                        |
+| -------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
+| `panels` | `key`, `title`, `description`, `unit`, `series`                                          | `$job`, `$window`                |
+| `stats`  | `key`, `label`, `unit`, `expression`                                                     | `$job`                           |
+| `tables` | `key`, `title`, `description`, `unit`, `name`, `name_label`, `value_label`, `expression` | `$job`, `$window`, `$auth_views`, `$limit` |
+
+- Cada item de `series` tem `expression` e, opcionalmente, `name` (nome da linha) ou `label` (rótulo da métrica que dá
+  nome a cada linha).
+- `$job` é o filtro definido por `PROMETHEUS_JOB`, `$window` é o intervalo calculado a partir de `range` e `$auth_views` vem de
+  `AUTH_VIEWS`. Com `AUTH_VIEWS` vazio, as tabelas que usam `$auth_views` são omitidas.
+- Para um `$` literal no PromQL, escreva `$$`.
+- Em `tables`, `name` é o rótulo da métrica exibido em cada linha, e os valores são arredondados quando `unit` não é
+  `s`. Cada tabela mostra até `limit` linhas: use `topk($limit, ...)`, pois um número fixo no `topk` limita o resultado.
+- O arquivo é validado quando a aplicação inicia, sem consultar o Prometheus: a sintaxe do PromQL não é verificada.
 
 ## Erros
 
 | Exceção (`monitoring_kit.exceptions`) | Quando acontece                                                                   |
 | ------------------------------------- | --------------------------------------------------------------------------------- |
 | `UnknownMonitoringSetting`            | `MONITORING_KIT` tem uma chave que não existe. O atributo `keys` lista as chaves. |
-| `InvalidMonitoringSettings`           | `MONITORING_KIT` não é um dicionário. É a classe base da anterior.                |
-| `InvalidPrometheusClient`             | Uma entrada de `PROMETHEUS_CLIENTS` é inválida.                                   |
-| `PrometheusClientDoesNotExist`        | Falta a entrada `default` em `PROMETHEUS_CLIENTS`.                                |
+| `InvalidMonitoringSettings`           | Valor inválido ou falta `PROMETHEUS_URL`. É a classe base da anterior.            |
+| `InvalidDashboard`                    | O JSON do dashboard não existe ou é inválido.                                     |
 | `PrometheusUnavailableError`          | O Prometheus não respondeu. A API devolve 503.                                    |
 
-As duas primeiras impedem a aplicação de iniciar.
+As três primeiras impedem a aplicação de iniciar, exceto quando falta `PROMETHEUS_URL`: o erro surge na primeira consulta.
 
 ## Endpoints
 
 Todos são `GET`, relativos ao prefixo escolhido no `include`.
 
-| Rota                  | Parâmetro | Resposta                                                                                                             |
-| --------------------- | --------- | -------------------------------------------------------------------------------------------------------------------- |
-| `monitoring/stats/`   |           | `[{key, label, unit, value}]`, referente aos últimos 5 minutos                                                       |
-| `monitoring/targets/` |           | `[{job, instance, health, last_scrape, last_scrape_seconds, last_error}]`                                            |
-| `monitoring/series/`  | `range`   | `{range, step, panels: [{key, title, description, unit, series: [{name, points: [{time, value}]}]}]}`                |
-| `monitoring/tables/`  | `range`   | `{range, tables: [{key, title, description, unit, name_label, value_label, rows: [{name, method, status, value}]}]}` |
+| Rota                  | Parâmetro             | Resposta                                                                                                             |
+| --------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `monitoring/stats/`   |                       | `[{key, label, unit, value}]`, referente aos últimos 5 minutos                                                       |
+| `monitoring/targets/` |                       | `[{job, instance, health, last_scrape, last_scrape_seconds, last_error}]`                                            |
+| `monitoring/series/`  | `range`, `max_points` | `{range, step, panels: [{key, title, description, unit, series: [{name, points: [{time, value}]}]}]}`                |
+| `monitoring/tables/`  | `range`, `limit`      | `{range, tables: [{key, title, description, unit, name_label, value_label, rows: [{name, method, status, value}]}]}` |
 
 - `range`: `15m`, `1h` (padrão), `6h`, `24h` ou `7d`.
+- `max_points`: resolução dos gráficos, de 10 a 500 (padrão 120). O `step` nunca fica abaixo de `SCRAPE_INTERVAL`,
+  então períodos curtos podem ter menos pontos.
+- `limit`: linhas por tabela, de 1 a 50 (padrão 10).
+- Um parâmetro fora do intervalo aceito resulta em 400.
 - `time` é um timestamp Unix em segundos.
 - `value` em `stats` é `null` enquanto não houver amostras.
 - Se o Prometheus não responder, a API devolve 503.
