@@ -91,7 +91,7 @@ class MonitoringApiTests(TestCase):
 
         self.assert_status(200)
 
-    @override_settings(MONITORING_KIT={'ACCESS_PERMISSION': 'auth.view_user'})
+    @override_settings(MONITORING_KIT={'REQUIRED_PERMISSION': 'auth.view_user'})
     def test_permission_can_be_replaced(self):
         self.user.user_permissions.add(self.permission())
         self.login()
@@ -122,7 +122,7 @@ class MonitoringApiTests(TestCase):
                 self.assertNotIn('$', expression)
                 self.assertIn('job=~".*"', expression)
 
-    @override_settings(MONITORING_KIT={'JOB': 'shop'})
+    @override_settings(MONITORING_KIT={'PROMETHEUS_JOB': 'shop'})
     def test_job_restricts_queries_and_targets(self):
         self.login(User.objects.create_superuser('root'))
 
@@ -151,7 +151,7 @@ class MonitoringApiTests(TestCase):
         tables = self.get('tables').json()['tables']
 
         self.assertNotIn('auth', [table['key'] for table in tables])
-        self.assertEqual(len(tables), len(dashboard.load().tables) - 1)
+        self.assertEqual(len(tables), len(dashboard.load()['tables']) - 1)
 
     def test_dashboard_can_be_replaced(self):
         self.login(User.objects.create_superuser('root'))
@@ -161,12 +161,54 @@ class MonitoringApiTests(TestCase):
             path = Path(directory, 'dashboard.json')
             path.write_text(json.dumps({'stats': [stat]}), encoding='utf-8')
 
-            with override_settings(MONITORING_KIT={'DASHBOARD': path}):
+            with override_settings(MONITORING_KIT={'DASHBOARD_FILE': path}):
                 self.assertEqual([item['key'] for item in self.get('stats').json()], ['up'])
                 self.assertEqual(self.get('series').json()['panels'], [])
                 self.assertEqual(self.get('tables').json()['tables'], [])
 
         self.assertEqual(self.prometheus.expressions, ['up{job=~".*"}'])
+
+    def test_limit_sets_the_table_size(self):
+        self.login(User.objects.create_superuser('root'))
+
+        self.client.get('/api/monitoring/tables/', {'limit': 25})
+
+        for expression in self.prometheus.expressions:
+            with self.subTest(expression=expression):
+                self.assertTrue(expression.startswith('topk(25, '))
+
+    def test_max_points_sets_the_step(self):
+        self.login(User.objects.create_superuser('root'))
+
+        response = self.client.get('/api/monitoring/series/', {'range': '24h', 'max_points': 500})
+
+        self.assertEqual(response.json()['step'], 173)
+
+    @override_settings(MONITORING_KIT={'SCRAPE_INTERVAL': 60})
+    def test_scrape_interval_sets_the_minimum_step_and_window(self):
+        self.login(User.objects.create_superuser('root'))
+
+        response = self.client.get('/api/monitoring/series/', {'range': '15m'})
+
+        self.assertEqual(response.json()['step'], 60)
+        self.assertTrue(all('[240s]' in expression for expression in self.prometheus.expressions))
+
+    def test_query_params_out_of_bounds_are_rejected(self):
+        self.login(User.objects.create_superuser('root'))
+        cases = (
+            ('series', 'max_points', 9),
+            ('series', 'max_points', 501),
+            ('tables', 'limit', 0),
+            ('tables', 'limit', 51),
+        )
+
+        for endpoint, param, value in cases:
+            with self.subTest(param=param, value=value):
+                response = self.client.get(f'/api/monitoring/{endpoint}/', {param: value})
+
+                self.assertEqual(response.status_code, 400)
+
+        self.assertEqual(self.prometheus.expressions, [])
 
     def test_unknown_range_is_rejected(self):
         self.login(User.objects.create_superuser('root'))
@@ -187,7 +229,7 @@ class ConfigurationTests(TestCase):
     @override_settings(MONITORING_KIT={'JOBS': 'shop', 'PERMISSION': 'auth.view_user'})
     def test_unknown_keys_are_rejected(self):
         with self.assertRaises(UnknownMonitoringSetting) as raised:
-            conf.get('JOB')
+            conf.get('PROMETHEUS_JOB')
 
         self.assertEqual(raised.exception.keys, ('JOBS', 'PERMISSION'))
 
@@ -196,10 +238,10 @@ class ConfigurationTests(TestCase):
         with self.assertRaises(UnknownMonitoringSetting):
             apps.get_app_config('monitoring_kit').ready()
 
-    @override_settings(MONITORING_KIT=['JOB'])
+    @override_settings(MONITORING_KIT=['PROMETHEUS_JOB'])
     def test_setting_must_be_a_dict(self):
         with self.assertRaises(InvalidMonitoringSettings):
-            conf.get('JOB')
+            conf.get('PROMETHEUS_JOB')
 
     def test_invalid_dashboards_stop_the_application_at_startup(self):
         stat = {'key': 'up', 'label': 'No ar', 'unit': '', 'expression': 'up'}
@@ -212,6 +254,9 @@ class ConfigurationTests(TestCase):
             'wrong type': json.dumps({'stats': [{**stat, 'unit': 1}]}),
             'duplicated key': json.dumps({'stats': [stat, stat]}),
             'unknown variable': json.dumps({'stats': [{**stat, 'expression': 'rate(up[$window])'}]}),
+            'empty series': json.dumps(
+                {'panels': [{'key': 'up', 'title': 'No ar', 'description': '', 'unit': '', 'series': []}]}
+            ),
             'loose dollar': json.dumps({'stats': [{**stat, 'expression': 'up{job=~"a$"}'}]}),
         }
 
@@ -222,15 +267,24 @@ class ConfigurationTests(TestCase):
 
                 with (
                     self.subTest(case=case),
-                    override_settings(MONITORING_KIT={'DASHBOARD': path}),
+                    override_settings(MONITORING_KIT={'DASHBOARD_FILE': path}),
                     self.assertRaises(InvalidDashboard),
                 ):
                     apps.get_app_config('monitoring_kit').ready()
 
-    @override_settings(MONITORING_KIT={'DASHBOARD': 'missing.json'})
+    @override_settings(MONITORING_KIT={'DASHBOARD_FILE': 'missing.json'})
     def test_missing_dashboard_is_rejected(self):
         with self.assertRaises(InvalidDashboard):
             dashboard.load()
+
+    def test_scrape_interval_must_be_a_positive_integer(self):
+        for value in (0, -15, '15s', 1.5, True):
+            with (
+                self.subTest(value=value),
+                override_settings(MONITORING_KIT={'SCRAPE_INTERVAL': value}),
+                self.assertRaises(InvalidMonitoringSettings),
+            ):
+                apps.get_app_config('monitoring_kit').ready()
 
     def test_default_timeout_is_shorter_than_the_server_timeout(self):
         self.assertEqual(PrometheusBackend(url='http://prometheus.test').timeout, 10.0)

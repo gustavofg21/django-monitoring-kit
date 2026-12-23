@@ -14,7 +14,7 @@ class InvalidMonitoringSettings(ImproperlyConfigured):
 class UnknownMonitoringSetting(InvalidMonitoringSettings):
     """``MONITORING_KIT`` tem chaves que o kit não lê, geralmente por erro de digitação.
 
-    Ignorá-las aplicaria os padrões sem avisar: um ``JOB`` escrito errado, por exemplo,
+    Ignorá-las aplicaria os padrões sem avisar: um ``PROMETHEUS_JOB`` escrito errado, por exemplo,
     somaria as métricas de todas as aplicações coletadas pelo Prometheus.
 
     Attributes:
