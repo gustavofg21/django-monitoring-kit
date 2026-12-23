@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
-from . import conf
+from . import dashboard
 
 
 class MonitoringKitConfig(AppConfig):
@@ -9,4 +9,4 @@ class MonitoringKitConfig(AppConfig):
     verbose_name = 'Monitoramento'
 
     def ready(self):
-        conf.user_settings()
+        dashboard.load()

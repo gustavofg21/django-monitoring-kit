@@ -3,8 +3,16 @@ from rest_framework import serializers
 from .panels import RANGES
 
 
-class SeriesQuerySerializer(serializers.Serializer):
+class RangeQuerySerializer(serializers.Serializer):
     range = serializers.ChoiceField(choices=list(RANGES), default='1h')
+
+
+class SeriesQuerySerializer(RangeQuerySerializer):
+    max_points = serializers.IntegerField(min_value=10, max_value=500, default=120)
+
+
+class TablesQuerySerializer(RangeQuerySerializer):
+    limit = serializers.IntegerField(min_value=1, max_value=50, default=10)
 
 
 class StatSerializer(serializers.Serializer):
