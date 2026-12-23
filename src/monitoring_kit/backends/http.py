@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 class PrometheusBackend(BasePrometheusBackend):
-    def __init__(self, alias=None, *, url, timeout=120.0):
+    def __init__(self, alias=None, *, url, timeout=10.0):
         super().__init__(alias=alias)
 
         self.url = url.rstrip('/')
