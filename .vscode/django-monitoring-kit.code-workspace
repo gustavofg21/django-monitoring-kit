@@ -76,26 +76,8 @@
         "args": ["test", "tests", "--settings=tests.settings"],
         "cwd": "${workspaceFolder:django-monitoring-kit}",
         "django": true
-      },
-      {
-        "name": "Testes: escolher alvo",
-        "type": "debugpy",
-        "request": "launch",
-        "module": "django",
-        "args": ["test", "${input:alvoDeTeste}", "--settings=tests.settings"],
-        "cwd": "${workspaceFolder:django-monitoring-kit}",
-        "django": true,
-        "justMyCode": false
       }
     ],
-    "inputs": [
-      {
-        "id": "alvoDeTeste",
-        "type": "promptString",
-        "description": "Módulo, classe ou método de teste",
-        "default": "tests.test_api.MonitoringApiTests"
-      }
-    ]
   },
   "tasks": {
     "version": "2.0.0",
