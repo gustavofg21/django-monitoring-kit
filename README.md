@@ -8,9 +8,9 @@ Requer Python 3.12+, Django 5.2+ e um Prometheus acessível pela API.
 ## Instalação
 
 ```bash
-uv add ./django_monitoring_kit-0.1.0-py3-none-any.whl
+uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.1.0
 # ou
-pip install ./django_monitoring_kit-0.1.0-py3-none-any.whl
+pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.1.0"
 ```
 
 ## Configuração
@@ -70,7 +70,7 @@ Cria a permissão `monitoring_kit.view_monitoring`. Nenhuma tabela nova é criad
 
 ### 4. Prometheus
 
-Há um exemplo de configuração e de serviço do compose em `examples/`, dentro do pacote de código-fonte (`.tar.gz`).
+Há um exemplo de configuração e de serviço do compose na pasta `examples/` do repositório.
 Troque `api:8000` pelo endereço da sua aplicação e inclua esse nome de host no `ALLOWED_HOSTS`, senão a coleta recebe 400.
 
 ### 5. Gunicorn com mais de um worker
@@ -122,13 +122,13 @@ MONITORING_KIT = {
 
 ## Erros
 
-| Exceção (`monitoring_kit.exceptions`) | Quando acontece |
-|---|---|
-| `UnknownMonitoringSetting` | `MONITORING_KIT` tem uma chave que não existe. O atributo `keys` lista as chaves. |
-| `InvalidMonitoringSettings` | `MONITORING_KIT` não é um dicionário. É a classe base da anterior. |
-| `InvalidPrometheusClient` | Uma entrada de `PROMETHEUS_CLIENTS` é inválida. |
-| `PrometheusClientDoesNotExist` | Falta a entrada `default` em `PROMETHEUS_CLIENTS`. |
-| `PrometheusUnavailableError` | O Prometheus não respondeu. A API devolve 503. |
+| Exceção (`monitoring_kit.exceptions`) | Quando acontece                                                                   |
+| ------------------------------------- | --------------------------------------------------------------------------------- |
+| `UnknownMonitoringSetting`            | `MONITORING_KIT` tem uma chave que não existe. O atributo `keys` lista as chaves. |
+| `InvalidMonitoringSettings`           | `MONITORING_KIT` não é um dicionário. É a classe base da anterior.                |
+| `InvalidPrometheusClient`             | Uma entrada de `PROMETHEUS_CLIENTS` é inválida.                                   |
+| `PrometheusClientDoesNotExist`        | Falta a entrada `default` em `PROMETHEUS_CLIENTS`.                                |
+| `PrometheusUnavailableError`          | O Prometheus não respondeu. A API devolve 503.                                    |
 
 As duas primeiras impedem a aplicação de iniciar.
 
