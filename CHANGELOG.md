@@ -8,6 +8,8 @@ compatibilidade.
 
 ## [Não publicado]
 
+## [0.4.0] - 2026-12-28
+
 ### Adicionado
 
 - Endpoint `monitoring/alerts/`, com os alertas ativos do Prometheus.
@@ -90,7 +92,8 @@ Com um nome antigo em `MONITORING_KIT`, a aplicação não inicia e levanta `Unk
 - Cliente do Prometheus configurado em `PROMETHEUS_CLIENTS`, com timeout padrão de 10 segundos.
 - Exemplos de configuração do Prometheus e do Docker Compose.
 
-[Não publicado]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.3.0...HEAD
+[Não publicado]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gustavofg21/django-monitoring-kit/releases/tag/v0.1.0
