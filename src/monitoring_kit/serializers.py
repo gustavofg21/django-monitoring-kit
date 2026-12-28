@@ -18,6 +18,19 @@ class StatSerializer(serializers.Serializer):
     label = serializers.CharField()  # pyright: ignore[reportAssignmentType]
     unit = serializers.CharField()
     value = serializers.FloatField(allow_null=True)
+    warning = serializers.FloatField(allow_null=True)
+    critical = serializers.FloatField(allow_null=True)
+    status = serializers.ChoiceField(choices=['ok', 'warning', 'critical'], allow_null=True)
+
+
+class AlertSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    severity = serializers.CharField(allow_null=True)
+    state = serializers.ChoiceField(choices=['firing', 'pending'])
+    summary = serializers.CharField(allow_blank=True)
+    description = serializers.CharField(allow_blank=True)
+    active_since = serializers.DateTimeField(allow_null=True)
+    labels = serializers.DictField(child=serializers.CharField())
 
 
 class TargetSerializer(serializers.Serializer):

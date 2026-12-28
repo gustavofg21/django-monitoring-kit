@@ -1,4 +1,8 @@
+import json
 import math
+from string import Template
+
+from . import conf
 
 
 def finite_float(raw):
@@ -14,3 +18,18 @@ def finite_float(raw):
         return None
 
     return value
+
+
+def render_expression(expression, **values):
+    """Substitui as variáveis de uma expressão do dashboard.
+
+    O filtro de job vem sempre das configurações do projeto; sem um job definido, casa com qualquer um.
+
+    Args:
+        expression: Consulta PromQL com as variáveis a substituir.
+        values: Valores das demais variáveis usadas pela consulta.
+    """
+    job = conf.get('PROMETHEUS_JOB')
+    job_matcher = f'job={json.dumps(job)}' if job else 'job=~".*"'
+
+    return Template(expression).substitute(job=job_matcher, **values)

@@ -3,7 +3,7 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 
 from django.apps import apps
@@ -16,12 +16,14 @@ from monitoring_kit import conf, dashboard
 from monitoring_kit.clients import PrometheusClient
 from monitoring_kit.exceptions import InvalidDashboard, InvalidMonitoringSettings, UnknownMonitoringSetting
 
-ENDPOINTS = ('stats', 'targets', 'series', 'tables')
+ENDPOINTS = ('stats', 'targets', 'alerts', 'series', 'tables')
 
 
 class FakePrometheus:
     def __init__(self):
         self.expressions = []
+        self.samples = []
+        self.alerts = []
 
     def __call__(self, request, timeout=None):
         url = urlsplit(request.full_url)
@@ -32,9 +34,11 @@ class FakePrometheus:
                     {'labels': {'job': job, 'instance': f'{job}:8000'}, 'health': 'up'} for job in ('shop', 'other')
                 ]
             }
+        elif url.path.endswith('/alerts'):
+            data = {'alerts': self.alerts}
         else:
             self.expressions.append(parse_qs(url.query)['query'][0])
-            data = {'result': []}
+            data = {'result': self.samples}
 
         return BytesIO(json.dumps({'status': 'success', 'data': data}).encode())
 
@@ -228,6 +232,66 @@ class MonitoringApiTests(TestCase):
         ):
             self.assert_status(503)
 
+    def test_rejected_query_is_logged(self):
+        self.login(User.objects.create_superuser('root'))
+        body = BytesIO(b'{"status": "error", "error": "parse error: unexpected )"}')
+        error = HTTPError('http://prometheus.test', 400, 'Bad Request', {}, body)
+
+        with (
+            mock.patch('monitoring_kit.clients.urlopen', side_effect=error),
+            self.assertLogs('monitoring_kit', 'WARNING') as logs,
+        ):
+            self.assertEqual(self.get('stats').status_code, 503)
+
+        self.assertIn('HTTP 400 to query: parse error: unexpected ) (query: ', logs.output[0])
+
+    def test_stat_status_follows_the_thresholds(self):
+        self.login(User.objects.create_superuser('root'))
+        self.prometheus.samples = [{'value': [0, '90']}]
+        cases = {
+            'higher_ok': (95, 99, 'ok'),
+            'higher_warning': (90, 99, 'warning'),
+            'higher_critical': (50, 90, 'critical'),
+            'lower_ok': (80, 50, 'ok'),
+            'lower_warning': (95, 50, 'warning'),
+            'lower_critical': (99, 95, 'critical'),
+        }
+        stats = [
+            {'key': key, 'label': key, 'unit': '%', 'expression': 'up', 'warning': warning, 'critical': critical}
+            for key, (warning, critical, _) in cases.items()
+        ]
+        stats.append({'key': 'none', 'label': 'none', 'unit': '%', 'expression': 'up'})
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory, 'dashboard.json')
+            path.write_text(json.dumps({'stats': stats}), encoding='utf-8')
+
+            with override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'DASHBOARD_FILE': path}):
+                statuses = {item['key']: item['status'] for item in self.get('stats').json()}
+
+        self.assertEqual(statuses, {**{key: status for key, (_, _, status) in cases.items()}, 'none': None})
+
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'PROMETHEUS_JOB': 'shop'})
+    def test_alerts_are_filtered_by_job_and_sorted(self):
+        self.login(User.objects.create_superuser('root'))
+        self.prometheus.alerts = [
+            {'labels': {'alertname': 'Pending', 'job': 'shop'}, 'state': 'pending'},
+            {'labels': {'alertname': 'Other', 'job': 'other'}, 'state': 'firing'},
+            {
+                'labels': {'alertname': 'Firing', 'severity': 'page'},
+                'annotations': {'summary': 'Fora do ar'},
+                'state': 'firing',
+                'activeAt': '2026-12-28T10:00:00Z',
+            },
+        ]
+
+        alerts = self.get('alerts').json()
+
+        self.assertEqual([alert['name'] for alert in alerts], ['Firing', 'Pending'])
+        self.assertEqual(alerts[0]['severity'], 'page')
+        self.assertEqual(alerts[0]['summary'], 'Fora do ar')
+        self.assertEqual(alerts[0]['active_since'], '2026-12-28T10:00:00Z')
+
 
 class ConfigurationTests(TestCase):
     @override_settings(MONITORING_KIT={'JOBS': 'shop', 'PERMISSION': 'auth.view_user'})
@@ -257,6 +321,10 @@ class ConfigurationTests(TestCase):
             'unknown field': json.dumps({'stats': [{**stat, 'color': 'red'}]}),
             'wrong type': json.dumps({'stats': [{**stat, 'unit': 1}]}),
             'duplicated key': json.dumps({'stats': [stat, stat]}),
+            'single threshold': json.dumps({'stats': [{**stat, 'warning': 1}]}),
+            'equal thresholds': json.dumps({'stats': [{**stat, 'warning': 1, 'critical': 1}]}),
+            'text threshold': json.dumps({'stats': [{**stat, 'warning': '1', 'critical': 2}]}),
+            'infinite threshold': json.dumps({'stats': [{**stat, 'warning': 1, 'critical': float('inf')}]}),
             'unknown variable': json.dumps({'stats': [{**stat, 'expression': 'rate(up[$window])'}]}),
             'empty series': json.dumps(
                 {'panels': [{'key': 'up', 'title': 'No ar', 'description': '', 'unit': '', 'series': []}]}
@@ -289,6 +357,31 @@ class ConfigurationTests(TestCase):
                 self.assertRaises(InvalidMonitoringSettings),
             ):
                 apps.get_app_config('monitoring_kit').ready()
+
+    def test_headers_must_be_a_dict_of_strings(self):
+        for value in (['Authorization'], {'X-Scope-OrgID': 1}):
+            with (
+                self.subTest(value=value),
+                override_settings(MONITORING_KIT={'PROMETHEUS_HEADERS': value}),
+                self.assertRaises(InvalidMonitoringSettings),
+            ):
+                apps.get_app_config('monitoring_kit').ready()
+
+    @override_settings(
+        MONITORING_KIT={
+            'PROMETHEUS_URL': 'http://ana:senha@prometheus:9090',
+            'PROMETHEUS_HEADERS': {'Authorization': 'Bearer abc', 'X-Scope-OrgID': 'shop'},
+        }
+    )
+    def test_configured_headers_are_sent(self):
+        response = BytesIO(b'{"status": "success", "data": {"result": []}}')
+
+        with mock.patch('monitoring_kit.clients.urlopen', return_value=response) as urlopen:
+            PrometheusClient().query('up')
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header('Authorization'), 'Bearer abc')
+        self.assertEqual(request.get_header('X-scope-orgid'), 'shop')
 
     def test_default_timeout_is_shorter_than_the_server_timeout(self):
         self.assertEqual(PrometheusClient().timeout, 15.0)
