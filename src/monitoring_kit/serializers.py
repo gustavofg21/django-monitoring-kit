@@ -3,21 +3,19 @@ from rest_framework import serializers
 from .panels import RANGES
 
 
-class RangeQuerySerializer(serializers.Serializer):
+class SeriesQuerySerializer(serializers.Serializer):
     range = serializers.ChoiceField(choices=list(RANGES), default='1h')
-
-
-class SeriesQuerySerializer(RangeQuerySerializer):
     max_points = serializers.IntegerField(min_value=10, max_value=500, default=120)
 
 
-class TablesQuerySerializer(RangeQuerySerializer):
+class TablesQuerySerializer(serializers.Serializer):
+    range = serializers.ChoiceField(choices=list(RANGES), default='1h')
     limit = serializers.IntegerField(min_value=1, max_value=50, default=10)
 
 
 class StatSerializer(serializers.Serializer):
     key = serializers.CharField()
-    label = serializers.CharField()
+    label = serializers.CharField()  # pyright: ignore[reportAssignmentType]
     unit = serializers.CharField()
     value = serializers.FloatField(allow_null=True)
 
