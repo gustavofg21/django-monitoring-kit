@@ -4,6 +4,7 @@ from .exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
 
 DEFAULTS = {
     'DASHBOARD_FILE': None,
+    'PROMETHEUS_HEADERS': {},
     'PROMETHEUS_JOB': None,
     'PROMETHEUS_URL': None,
     'PROMETHEUS_TIMEOUT': 15.0,
@@ -38,6 +39,11 @@ def user_settings():
 
     if type(interval) is not int or interval < 1:
         raise InvalidMonitoringSettings("MONITORING_KIT['SCRAPE_INTERVAL'] must be a positive number of seconds.")
+
+    headers = configured.get('PROMETHEUS_HEADERS', DEFAULTS['PROMETHEUS_HEADERS'])
+
+    if not isinstance(headers, dict) or not all(isinstance(item, str) for pair in headers.items() for item in pair):
+        raise InvalidMonitoringSettings("MONITORING_KIT['PROMETHEUS_HEADERS'] must be a dict of strings.")
 
     return configured
 

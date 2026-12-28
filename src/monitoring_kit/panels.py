@@ -35,6 +35,7 @@ def stats():
     """Retorna o valor atual de cada indicador do dashboard.
 
     Só o primeiro resultado de cada consulta é usado. O valor é nulo se não houver amostras ou se ele não for finito.
+    A situação é nula sem valor ou sem limiares; um valor igual ao limiar já o atinge.
     """
     client = PrometheusClient()
     definitions = dashboard.load()['stats']
@@ -49,12 +50,30 @@ def stats():
             raw = result[0]['value'][1]
             value = finite_float(raw)
 
+        warning = stat.get('warning')
+        critical = stat.get('critical')
+        status = None
+
+        if value is not None and warning is not None:
+            # Com o crítico abaixo do aviso, o indicador piora ao cair: inverter o sinal unifica a comparação.
+            sign = 1 if critical > warning else -1
+
+            if value * sign >= critical * sign:
+                status = 'critical'
+            elif value * sign >= warning * sign:
+                status = 'warning'
+            else:
+                status = 'ok'
+
         items.append(
             {
                 'key': stat['key'],
                 'label': stat['label'],
                 'unit': stat['unit'],
                 'value': value,
+                'warning': warning,
+                'critical': critical,
+                'status': status,
             }
         )
 
@@ -87,6 +106,42 @@ def targets():
                 'last_error': target.get('lastError', ''),
             }
         )
+
+    return items
+
+
+def alerts():
+    """Retorna os alertas ativos do Prometheus, com os disparados antes dos pendentes.
+
+    Com um job definido nas configurações, os alertas dos demais são omitidos. Os sem o rótulo ``job`` são mantidos:
+    regras que agregam métricas o descartam, e esconder um alerta é pior do que exibir um a mais.
+    """
+    active_alerts = PrometheusClient().alerts()
+
+    job = conf.get('PROMETHEUS_JOB')
+    items = []
+
+    for alert in active_alerts:
+        labels = alert['labels']
+
+        if job and labels.get('job', job) != job:
+            continue
+
+        annotations = alert.get('annotations', {})
+
+        items.append(
+            {
+                'name': labels.get('alertname', ''),
+                'severity': labels.get('severity'),
+                'state': alert['state'],
+                'summary': annotations.get('summary', ''),
+                'description': annotations.get('description', ''),
+                'active_since': alert.get('activeAt') or None,
+                'labels': labels,
+            }
+        )
+
+    items.sort(key=lambda item: (item['state'] != 'firing', item['name']))
 
     return items
 

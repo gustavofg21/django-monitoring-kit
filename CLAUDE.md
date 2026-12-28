@@ -31,10 +31,10 @@ uv build
 
 Uma requisição percorre `views.py` → `panels.py` → `clients.py`:
 
-- `views.py`: um `ViewSet` com as ações `stats`, `targets`, `series` e `tables`. As permissões vêm de
+- `views.py`: um `ViewSet` com as ações `stats`, `targets`, `alerts`, `series` e `tables`. As permissões vêm de
   `MONITORING_KIT['PERMISSION_CLASSES']`, resolvidas a cada requisição.
-- `panels.py`: substitui as variáveis (`$job`, `$window`, `$auth_views`, `$limit`) nas expressões PromQL do dashboard e
-  converte o retorno do Prometheus no payload da API.
+- `panels.py`: substitui as variáveis (`$job`, `$window`, `$auth_views`, `$limit`) nas expressões PromQL do dashboard,
+  com o `render_expression` de `utils.py`, e converte o retorno do Prometheus no payload da API.
 - `clients.py`: cliente HTTP com `urllib`, sem dependências externas; as várias consultas de um endpoint rodam em um
   `ThreadPoolExecutor`. Qualquer falha vira `PrometheusUnavailableError` (503).
 
