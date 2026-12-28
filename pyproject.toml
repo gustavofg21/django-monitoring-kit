@@ -18,3 +18,19 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = "monitoring_kit"
 source-include = ["tests/**", "examples/**"]
+
+[dependency-groups]
+dev = [
+    "djangorestframework-stubs>=3.18.2",
+    "interrogate>=1.7.0",
+]
+
+[tool.interrogate]
+# Views e serializers ficam de fora: são declarativos, e o schema OpenAPI é documentado no extend_schema das views.
+# Uma docstring em um serializer também iria para o schema.
+exclude = ["tests", "**/migrations/*", "**/views.py", "**/serializers.py"]
+ignore-module = true
+ignore-init-method = true
+ignore-magic = true
+ignore-nested-classes = true
+fail-under = 50
