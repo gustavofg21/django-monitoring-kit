@@ -1,8 +1,11 @@
+import base64
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-
-import requests
+from http.client import HTTPException
+from urllib.parse import unquote, urlencode, urlsplit
+from urllib.request import Request, urlopen
 
 from . import conf
 from .exceptions import InvalidMonitoringSettings, PrometheusUnavailableError
@@ -21,17 +24,35 @@ class PrometheusClient:
         if not url:
             raise InvalidMonitoringSettings("MONITORING_KIT['PROMETHEUS_URL'] is required.")
 
-        self.url = url.rstrip('/')
+        parts = urlsplit(url.rstrip('/'))
+        self.headers = {}
+
+        # O urllib não aceita usuário e senha na URL: eles viram o header de basic auth.
+        if '@' in parts.netloc:
+            credentials = f'{unquote(parts.username or "")}:{unquote(parts.password or "")}'
+            token = base64.b64encode(credentials.encode('latin-1')).decode('ascii')
+            self.headers['Authorization'] = f'Basic {token}'
+            parts = parts._replace(netloc=parts.netloc.rpartition('@')[2])
+
+        self.url = parts.geturl()
         self.timeout = conf.get('PROMETHEUS_TIMEOUT')
 
     def get(self, path, params=None):
         url = f'{self.url}/api/v1/{path}'
 
+        if params:
+            url = f'{url}?{urlencode(params)}'
+
         try:
-            response = requests.get(url, params=params, timeout=self.timeout)
-            response.raise_for_status()
-            body = response.json()
-        except (requests.RequestException, ValueError) as exc:
+            request = Request(url)
+
+            # Headers "unredirected" não são repassados a outro endereço em um redirect.
+            for name, value in self.headers.items():
+                request.add_unredirected_header(name, value)
+
+            with urlopen(request, timeout=self.timeout) as response:
+                body = json.load(response)
+        except (OSError, HTTPException, ValueError) as exc:
             logger.warning('Prometheus request to %s failed: %s', path, exc)
             raise PrometheusUnavailableError from exc
 

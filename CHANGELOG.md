@@ -8,6 +8,14 @@ compatibilidade.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+### Removido
+
+- A dependência `requests`: as consultas ao Prometheus passam a usar o `urllib` da biblioteca padrão. Os
+  certificados TLS passam a ser os do sistema (`SSL_CERT_FILE` no lugar de `REQUESTS_CA_BUNDLE`), o `~/.netrc` deixa
+  de ser lido e o basic auth não é reenviado em redirects.
+
 ## [0.2.0] - 2026-12-23
 
 Esta versão quebra a configuração da 0.1.0. Antes de atualizar, siga o guia abaixo.
@@ -70,6 +78,7 @@ Com um nome antigo em `MONITORING_KIT`, a aplicação não inicia e levanta `Unk
 - Cliente do Prometheus configurado em `PROMETHEUS_CLIENTS`, com timeout padrão de 10 segundos.
 - Exemplos de configuração do Prometheus e do Docker Compose.
 
-[Unreleased]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gustavofg21/django-monitoring-kit/releases/tag/v0.1.0
