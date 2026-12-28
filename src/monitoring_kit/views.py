@@ -6,6 +6,7 @@ from rest_framework.response import Response
 
 from . import conf, panels
 from .serializers import (
+    AlertSerializer,
     SeriesQuerySerializer,
     SeriesSerializer,
     StatSerializer,
@@ -21,7 +22,8 @@ from .serializers import (
         responses=StatSerializer(many=True),
         description=(
             'Indicadores da API nos últimos 5 minutos, consultados no Prometheus. `value` é nulo quando ainda não '
-            'há amostras. Restrito a quem tem permissão de ver o monitoramento.'
+            'há amostras, e `status` é nulo sem valor ou sem limiares. Restrito a quem tem permissão de ver o '
+            'monitoramento.'
         ),
     ),
     targets=extend_schema(
@@ -29,6 +31,14 @@ from .serializers import (
         responses=TargetSerializer(many=True),
         description=(
             'Alvos que o Prometheus coleta e a saúde da última coleta. '
+            'Restrito a quem tem permissão de ver o monitoramento.'
+        ),
+    ),
+    alerts=extend_schema(
+        request=None,
+        responses=AlertSerializer(many=True),
+        description=(
+            'Alertas pendentes e disparados das regras do Prometheus. '
             'Restrito a quem tem permissão de ver o monitoramento.'
         ),
     ),
@@ -62,6 +72,10 @@ class MonitoringViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['get'])
     def targets(self, request):
         return Response(panels.targets())
+
+    @action(detail=False, methods=['get'])
+    def alerts(self, request):
+        return Response(panels.alerts())
 
     @action(detail=False, methods=['get'])
     def series(self, request):

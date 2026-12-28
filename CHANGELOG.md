@@ -8,6 +8,14 @@ compatibilidade.
 
 ## [Não publicado]
 
+### Adicionado
+
+- Endpoint `monitoring/alerts/`, com os alertas ativos do Prometheus.
+- Limiares `warning` e `critical` nos indicadores do dashboard. `monitoring/stats/` passa a devolver `warning`,
+  `critical` e `status`.
+- Chave `PROMETHEUS_HEADERS`, com headers enviados em cada consulta.
+- O log de uma consulta recusada pelo Prometheus passa a trazer o motivo e a expressão.
+
 ### Modificado
 
 - O Django suportado passa a ser limitado às versões testadas: `>=5.2,<6.2`.

@@ -1,4 +1,5 @@
 import json
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from string import Template
@@ -16,6 +17,16 @@ class StringField(serializers.CharField):
 
     def to_internal_value(self, data):
         if not isinstance(data, str):
+            self.fail('invalid')
+
+        return super().to_internal_value(data)
+
+
+class NumberField(serializers.FloatField):
+    """``FloatField`` que recusa textos, booleanos e valores não finitos."""
+
+    def to_internal_value(self, data):
+        if type(data) not in (int, float) or not math.isfinite(data):
             self.fail('invalid')
 
         return super().to_internal_value(data)
@@ -63,13 +74,27 @@ class SeriesDefinitionSerializer(ExpressionSerializer):
 
 
 class StatDefinitionSerializer(ExpressionSerializer):
-    """Indicador de valor único. A sua consulta não recebe a janela de tempo do período."""
+    """Indicador de valor único. A sua consulta não recebe a janela de tempo do período.
+
+    Os limiares são opcionais e vêm em par, pois é a ordem entre eles que diz se o valor piora ao subir ou ao cair.
+    """
 
     variables = ('job',)
 
     key = StringField()
     label = StringField()  # pyright: ignore[reportAssignmentType]
     unit = StringField(allow_blank=True)
+    warning = NumberField(required=False)
+    critical = NumberField(required=False)
+
+    def validate(self, attrs):
+        if ('warning' in attrs) != ('critical' in attrs):
+            raise serializers.ValidationError('Set both "warning" and "critical", or neither.')
+
+        if 'warning' in attrs and attrs['warning'] == attrs['critical']:
+            raise serializers.ValidationError('"warning" and "critical" must differ.')
+
+        return attrs
 
 
 class PanelDefinitionSerializer(StrictSerializer):

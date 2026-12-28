@@ -6,6 +6,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
@@ -36,6 +37,8 @@ class PrometheusClient:
             self.headers['Authorization'] = f'Basic {token}'
             parts = parts._replace(netloc=parts.netloc.rpartition('@')[2])
 
+        # Depois da URL, para um Authorization configurado prevalecer sobre o basic auth.
+        self.headers.update(conf.get('PROMETHEUS_HEADERS'))
         self.url = parts.geturl()
         self.timeout = conf.get('PROMETHEUS_TIMEOUT')
 
@@ -63,6 +66,16 @@ class PrometheusClient:
 
             with urlopen(request, timeout=self.timeout) as response:
                 body = json.load(response)
+        except HTTPError as exc:
+            # Em uma consulta recusada, o motivo vem no corpo da resposta, não no status.
+            try:
+                error = json.load(exc)['error']
+            except (OSError, HTTPException, ValueError, KeyError, TypeError):
+                error = exc.reason
+
+            query = (params or {}).get('query')
+            logger.warning('Prometheus answered HTTP %s to %s: %s (query: %s)', exc.code, path, error, query)
+            raise PrometheusUnavailableError from exc
         except (OSError, HTTPException, ValueError) as exc:
             logger.warning('Prometheus request to %s failed: %s', path, exc)
             raise PrometheusUnavailableError from exc
@@ -138,3 +151,8 @@ class PrometheusClient:
 
         data = self.get('targets', params)
         return data['activeTargets']
+
+    def alerts(self):
+        """Retorna os alertas pendentes e disparados das regras do Prometheus."""
+        data = self.get('alerts')
+        return data['alerts']

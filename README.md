@@ -1,7 +1,8 @@
 # django-monitoring-kit
 
 API de monitoramento para projetos Django + DRF. Ela consulta um Prometheus e devolve indicadores, séries temporais,
-rankings de rotas e a saúde das coletas.
+rankings de rotas, a saúde das coletas e os alertas
+ativos.
 
 Requer Python 3.12+, Django 5.2 a 6.1 e um Prometheus acessível pela API.
 
@@ -103,6 +104,7 @@ Só `PROMETHEUS_URL` é obrigatória:
 MONITORING_KIT = {
     'PROMETHEUS_URL': 'http://prometheus:9090',
     'PROMETHEUS_TIMEOUT': 10,
+    'PROMETHEUS_HEADERS': {'X-Scope-OrgID': 'minha-api'},
     'REQUIRED_PERMISSION': 'minha_app.ver_painel',
     'PERMISSION_CLASSES': ['minha_app.permissions.MinhaPermissao'],
     'PROMETHEUS_JOB': 'api',
@@ -116,6 +118,7 @@ MONITORING_KIT = {
 | --------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PROMETHEUS_URL`      | obrigatória                                   | Endereço do Prometheus. Usuário e senha podem ir na própria URL.                                                                                        |
 | `PROMETHEUS_TIMEOUT`  | `15`                                          | Limite, em segundos, de cada consulta.                                                                                                                  |
+| `PROMETHEUS_HEADERS`  | `{}`                                          | Headers enviados em cada consulta, como um token Bearer em `Authorization`, que prevalece sobre o usuário da URL.                                       |
 | `REQUIRED_PERMISSION` | `monitoring_kit.view_monitoring`              | Permissão exigida do usuário.                                                                                                                           |
 | `PERMISSION_CLASSES`  | `IsAuthenticated` e `HasMonitoringPermission` | Substitui toda a verificação de acesso. Com ela, `REQUIRED_PERMISSION` só vale se a lista incluir `monitoring_kit.permissions.HasMonitoringPermission`. |
 | `PROMETHEUS_JOB`      | `None`                                        | `job_name` do Prometheus usado para filtrar métricas e alvos. **Defina se o Prometheus coletar mais de uma aplicação**, senão os números são somados.   |
@@ -153,11 +156,14 @@ Os indicadores, gráficos e tabelas são definidos em um JSON. Para mudá-los, c
 | Seção    | Campos                                                                                   | Variáveis                                  |
 | -------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `panels` | `key`, `title`, `description`, `unit`, `series`                                          | `$job`, `$window`                          |
-| `stats`  | `key`, `label`, `unit`, `expression`                                                     | `$job`                                     |
+| `stats`  | `key`, `label`, `unit`, `expression`, `warning`, `critical`                              | `$job`                                     |
 | `tables` | `key`, `title`, `description`, `unit`, `name`, `name_label`, `value_label`, `expression` | `$job`, `$window`, `$auth_views`, `$limit` |
 
 - Cada item de `series` tem `expression` e, opcionalmente, `name` (nome da linha) ou `label` (rótulo da métrica que dá
   nome a cada linha).
+- Em `stats`, `warning` e `critical` são números opcionais, informados juntos e diferentes entre si. Com `critical`
+  maior que `warning`, o indicador piora ao subir; com `critical` menor, piora ao cair. O dashboard padrão não define
+  limiares.
 - `$job` é o filtro definido por `PROMETHEUS_JOB`, `$window` é o intervalo calculado a partir de `range` e `$auth_views` vem de
   `AUTH_VIEWS`. Com `AUTH_VIEWS` vazio, as tabelas que usam `$auth_views` são omitidas.
 - Para um `$` literal no PromQL, escreva `$$`.
@@ -182,8 +188,9 @@ Todos são `GET`, relativos ao prefixo escolhido no `include`.
 
 | Rota                  | Parâmetro             | Resposta                                                                                                             |
 | --------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `monitoring/stats/`   |                       | `[{key, label, unit, value}]`, referente aos últimos 5 minutos                                                       |
+| `monitoring/stats/`   |                       | `[{key, label, unit, value, warning, critical, status}]`, referente aos últimos 5 minutos                            |
 | `monitoring/targets/` |                       | `[{job, instance, health, last_scrape, last_scrape_seconds, last_error}]`                                            |
+| `monitoring/alerts/`  |                       | `[{name, severity, state, summary, description, active_since, labels}]`                                              |
 | `monitoring/series/`  | `range`, `max_points` | `{range, step, panels: [{key, title, description, unit, series: [{name, points: [{time, value}]}]}]}`                |
 | `monitoring/tables/`  | `range`, `limit`      | `{range, tables: [{key, title, description, unit, name_label, value_label, rows: [{name, method, status, value}]}]}` |
 
@@ -194,7 +201,10 @@ Todos são `GET`, relativos ao prefixo escolhido no `include`.
 - Um parâmetro fora do intervalo aceito resulta em 400.
 - `time` é um timestamp Unix em segundos.
 - `value` em `stats` é `null` enquanto não houver amostras.
-- Se o Prometheus não responder, a API devolve 503.
+- `status` é `ok`, `warning` ou `critical`, e `null` sem valor ou sem limiares. Um valor igual ao limiar já o atinge.
+- `alerts` lista os alertas `firing` e `pending` das regras do Prometheus (`rule_files`); sem regras, a lista é vazia.
+  Com `PROMETHEUS_JOB`, os de outros jobs são omitidos, mas os sem o rótulo `job` aparecem.
+- Se o Prometheus não responder ou recusar uma consulta, a API devolve 503; o motivo fica no log `monitoring_kit`.
 - Títulos e descrições vêm em português.
 
 O indicador "Requisições rápidas" conta as respostas em até 0,25 s. Se você mudar `PROMETHEUS_LATENCY_BUCKETS`, mantenha
