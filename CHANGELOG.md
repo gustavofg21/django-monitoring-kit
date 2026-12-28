@@ -8,6 +8,10 @@ compatibilidade.
 
 ## [Unreleased]
 
+### Alterado
+
+- O Django suportado passa a ser limitado às versões testadas: `>=5.2,<6.2`.
+
 ## [0.3.0] - 2026-12-28
 
 ### Removido

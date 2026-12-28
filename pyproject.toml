@@ -3,9 +3,9 @@ name = "django-monitoring-kit"
 version = "0.3.0"
 description = "API de monitoramento para projetos Django + DRF, alimentada pelo Prometheus"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<4.0"
 dependencies = [
-    "django>=5.2",
+    "django>=5.2,<6.2",
     "djangorestframework>=3.16",
     "django-prometheus>=2.4.0",
     "drf-spectacular>=0.28",
