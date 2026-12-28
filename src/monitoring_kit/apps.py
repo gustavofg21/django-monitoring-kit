@@ -9,4 +9,5 @@ class MonitoringKitConfig(AppConfig):
     verbose_name = 'Monitoramento'
 
     def ready(self):
+        """Carrega o dashboard para que um erro de configuração impeça a inicialização, em vez de só a requisição."""
         dashboard.load()
