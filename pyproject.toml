@@ -9,7 +9,6 @@ dependencies = [
     "djangorestframework>=3.16",
     "django-prometheus>=2.4.0",
     "drf-spectacular>=0.28",
-    "requests>=2.32",
 ]
 
 [build-system]

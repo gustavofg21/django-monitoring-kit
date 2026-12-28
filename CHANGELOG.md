@@ -8,6 +8,12 @@ compatibilidade.
 
 ## [Unreleased]
 
+### Removido
+
+- A dependência `requests`: as consultas ao Prometheus passam a usar o `urllib` da biblioteca padrão. Os
+  certificados TLS passam a ser os do sistema (`SSL_CERT_FILE` no lugar de `REQUESTS_CA_BUNDLE`), o `~/.netrc` deixa
+  de ser lido e o basic auth não é reenviado em redirects.
+
 ## [0.2.0] - 2026-12-23
 
 Esta versão quebra a configuração da 0.1.0. Antes de atualizar, siga o guia abaixo.

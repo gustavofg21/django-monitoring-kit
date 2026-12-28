@@ -1,9 +1,11 @@
 import json
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
+from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
 
-import requests
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import Group, Permission, User
@@ -21,27 +23,26 @@ class FakePrometheus:
     def __init__(self):
         self.expressions = []
 
-    def __call__(self, url, params=None, timeout=None):
-        if url.endswith('/targets'):
+    def __call__(self, request, timeout=None):
+        url = urlsplit(request.full_url)
+
+        if url.path.endswith('/targets'):
             data = {
                 'activeTargets': [
                     {'labels': {'job': job, 'instance': f'{job}:8000'}, 'health': 'up'} for job in ('shop', 'other')
                 ]
             }
         else:
-            self.expressions.append(params['query'])
+            self.expressions.append(parse_qs(url.query)['query'][0])
             data = {'result': []}
 
-        response = mock.Mock()
-        response.json.return_value = {'status': 'success', 'data': data}
-
-        return response
+        return BytesIO(json.dumps({'status': 'success', 'data': data}).encode())
 
 
 class MonitoringApiTests(TestCase):
     def setUp(self):
         self.prometheus = FakePrometheus()
-        patcher = mock.patch('monitoring_kit.clients.requests.get', self.prometheus)
+        patcher = mock.patch('monitoring_kit.clients.urlopen', self.prometheus)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -102,7 +103,9 @@ class MonitoringApiTests(TestCase):
         self.login()
         self.assert_status(200)
 
-    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'PERMISSION_CLASSES': ['rest_framework.permissions.IsAdminUser']})
+    @override_settings(
+        MONITORING_KIT={**settings.MONITORING_KIT, 'PERMISSION_CLASSES': ['rest_framework.permissions.IsAdminUser']}
+    )
     def test_permission_classes_can_be_replaced(self):
         self.user.is_staff = True
         self.user.save()
@@ -220,7 +223,7 @@ class MonitoringApiTests(TestCase):
         self.login(User.objects.create_superuser('root'))
 
         with (
-            mock.patch('monitoring_kit.clients.requests.get', side_effect=requests.ConnectionError),
+            mock.patch('monitoring_kit.clients.urlopen', side_effect=URLError('connection refused')),
             self.assertLogs('monitoring_kit', 'WARNING'),
         ):
             self.assert_status(503)
@@ -289,6 +292,17 @@ class ConfigurationTests(TestCase):
 
     def test_default_timeout_is_shorter_than_the_server_timeout(self):
         self.assertEqual(PrometheusClient().timeout, 15.0)
+
+    @override_settings(MONITORING_KIT={'PROMETHEUS_URL': 'http://ana:s%40nha@prometheus:9090/'})
+    def test_credentials_in_the_url_become_basic_auth(self):
+        response = BytesIO(b'{"status": "success", "data": {"result": []}}')
+
+        with mock.patch('monitoring_kit.clients.urlopen', return_value=response) as urlopen:
+            PrometheusClient().query('up')
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, 'http://prometheus:9090/api/v1/query?query=up')
+        self.assertEqual(request.get_header('Authorization'), 'Basic YW5hOnNAbmhh')
 
     @override_settings(MONITORING_KIT={})
     def test_prometheus_url_is_required(self):
