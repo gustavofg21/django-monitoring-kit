@@ -1,0 +1,34 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test py${{ matrix.python }}-django${{ matrix.django }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.12"]
+        django: ["5.2", "6.0", "6.1"]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python }}
+      - name: Run test suite
+        # O --with sobrepõe a versão do Django fixada no uv.lock.
+        run: uv run --locked --with "django~=${{ matrix.django }}.0" python -m django test tests --settings=tests.settings
