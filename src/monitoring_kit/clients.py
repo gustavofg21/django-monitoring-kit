@@ -18,7 +18,7 @@ MAX_WORKERS = 8
 
 
 class PrometheusClient:
-    """Cliente da API HTTP do Prometheus definido em ``MONITORING_KIT['PROMETHEUS_URL']``."""
+    """Cliente da API HTTP do Prometheus configurado no projeto."""
 
     def __init__(self):
         url = conf.get('PROMETHEUS_URL')

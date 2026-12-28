@@ -18,6 +18,9 @@ uv run python -m django test tests.test_api.MonitoringApiTests.test_limit_sets_t
 # Com outra versão do Django, como no CI (.github/workflows/test.yml)
 uv run --locked --with "django~=5.2.0" python -m django test tests --settings=tests.settings
 
+# Cobertura de docstrings, também conferida no CI (configuração em pyproject.toml)
+uv run interrogate src
+
 # Lint, formatação e build
 uvx ruff check .
 uvx ruff format .
