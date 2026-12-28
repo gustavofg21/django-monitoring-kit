@@ -15,6 +15,10 @@
     "files.trimFinalNewlines": true,
     "files.trimTrailingWhitespace": true,
 
+    "markdownlint.config": {
+      "MD024": false
+    },
+
     "files.exclude": {
       "**/__pycache__": true,
       "**/.ruff_cache": true

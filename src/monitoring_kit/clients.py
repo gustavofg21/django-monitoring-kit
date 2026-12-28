@@ -1,3 +1,5 @@
+"""Acesso à API HTTP do Prometheus."""
+
 import base64
 import json
 import logging
@@ -16,7 +18,7 @@ MAX_WORKERS = 8
 
 
 class PrometheusClient:
-    """Cliente da API HTTP do Prometheus definido em ``MONITORING_KIT['PROMETHEUS_URL']``."""
+    """Cliente da API HTTP do Prometheus configurado no projeto."""
 
     def __init__(self):
         url = conf.get('PROMETHEUS_URL')
@@ -38,6 +40,15 @@ class PrometheusClient:
         self.timeout = conf.get('PROMETHEUS_TIMEOUT')
 
     def get(self, path, params=None):
+        """Faz um GET na API do Prometheus e retorna os dados da resposta.
+
+        Args:
+            path: Recurso consultado, relativo à raiz da API.
+            params: Parâmetros da query string.
+
+        Raises:
+            PrometheusUnavailableError: A requisição falhou, a resposta não é um JSON ou o Prometheus informou um erro.
+        """
         url = f'{self.url}/api/v1/{path}'
 
         if params:
@@ -65,6 +76,11 @@ class PrometheusClient:
         return body['data']
 
     def query(self, expression):
+        """Executa uma consulta instantânea e retorna os resultados.
+
+        Args:
+            expression: Consulta PromQL.
+        """
         params = {
             'query': expression,
         }
@@ -73,11 +89,23 @@ class PrometheusClient:
         return data['result']
 
     def query_many(self, expressions):
-        """Executa as consultas em paralelo e retorna os resultados na ordem de ``expressions``."""
+        """Executa várias consultas instantâneas em paralelo e retorna os resultados na ordem recebida.
+
+        Args:
+            expressions: Consultas PromQL.
+        """
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             return list(executor.map(self.query, expressions))
 
     def query_range(self, expression, start, end, step):
+        """Executa uma consulta ao longo de um período e retorna os resultados.
+
+        Args:
+            expression: Consulta PromQL.
+            start: Início do período, em timestamp Unix.
+            end: Fim do período, em timestamp Unix.
+            step: Segundos entre uma amostra e a próxima.
+        """
         params = {
             'query': expression,
             'start': start,
@@ -89,13 +117,21 @@ class PrometheusClient:
         return data['result']
 
     def query_range_many(self, expressions, start, end, step):
-        """Como ``query_many``, para consultas ao longo do período de ``start`` a ``end``."""
+        """Executa várias consultas de período em paralelo e retorna os resultados na ordem recebida.
+
+        Args:
+            expressions: Consultas PromQL.
+            start: Início do período, em timestamp Unix.
+            end: Fim do período, em timestamp Unix.
+            step: Segundos entre uma amostra e a próxima.
+        """
         query = partial(self.query_range, start=start, end=end, step=step)
 
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             return list(executor.map(query, expressions))
 
     def active_targets(self):
+        """Retorna os alvos que o Prometheus está coletando."""
         params = {
             'state': 'active',
         }

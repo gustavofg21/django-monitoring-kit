@@ -3,7 +3,7 @@
 API de monitoramento para projetos Django + DRF. Ela consulta um Prometheus e devolve indicadores, séries temporais,
 rankings de rotas e a saúde das coletas.
 
-Requer Python 3.12+, Django 5.2+ e um Prometheus acessível pela API.
+Requer Python 3.12+, Django 5.2 a 6.1 e um Prometheus acessível pela API.
 
 ## Instalação
 
@@ -150,10 +150,10 @@ Os indicadores, gráficos e tabelas são definidos em um JSON. Para mudá-los, c
 }
 ```
 
-| Seção    | Campos                                                                                   | Variáveis                        |
-| -------- | ---------------------------------------------------------------------------------------- | -------------------------------- |
-| `panels` | `key`, `title`, `description`, `unit`, `series`                                          | `$job`, `$window`                |
-| `stats`  | `key`, `label`, `unit`, `expression`                                                     | `$job`                           |
+| Seção    | Campos                                                                                   | Variáveis                                  |
+| -------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `panels` | `key`, `title`, `description`, `unit`, `series`                                          | `$job`, `$window`                          |
+| `stats`  | `key`, `label`, `unit`, `expression`                                                     | `$job`                                     |
 | `tables` | `key`, `title`, `description`, `unit`, `name`, `name_label`, `value_label`, `expression` | `$job`, `$window`, `$auth_views`, `$limit` |
 
 - Cada item de `series` tem `expression` e, opcionalmente, `name` (nome da linha) ou `label` (rótulo da métrica que dá

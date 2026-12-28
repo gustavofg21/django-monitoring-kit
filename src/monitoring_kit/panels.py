@@ -17,6 +17,14 @@ RANGES = {
 
 
 def _render(expression, **values):
+    """Substitui as variáveis de uma expressão do dashboard.
+
+    O filtro de job vem sempre das configurações do projeto; sem um job definido, casa com qualquer um.
+
+    Args:
+        expression: Consulta PromQL com as variáveis a substituir.
+        values: Valores das demais variáveis usadas pela consulta.
+    """
     job = conf.get('PROMETHEUS_JOB')
     job_matcher = f'job={json.dumps(job)}' if job else 'job=~".*"'
 
@@ -24,6 +32,10 @@ def _render(expression, **values):
 
 
 def stats():
+    """Retorna o valor atual de cada indicador do dashboard.
+
+    Só o primeiro resultado de cada consulta é usado. O valor é nulo se não houver amostras ou se ele não for finito.
+    """
     client = PrometheusClient()
     definitions = dashboard.load()['stats']
 
@@ -50,6 +62,10 @@ def stats():
 
 
 def targets():
+    """Retorna os alvos ativos do Prometheus e a saúde da última coleta de cada um.
+
+    Com um job definido nas configurações, os alvos dos demais são omitidos.
+    """
     active_targets = PrometheusClient().active_targets()
 
     job = conf.get('PROMETHEUS_JOB')
@@ -76,6 +92,15 @@ def targets():
 
 
 def tables(range_key, limit):
+    """Retorna os rankings do dashboard em um período.
+
+    Sem rotas de autenticação configuradas, as tabelas que dependem delas são omitidas. Os valores que não são tempos em
+    segundos são arredondados, e linhas com valor ausente, zero ou negativo são descartadas.
+
+    Args:
+        range_key: Período consultado, uma das chaves de ``RANGES``.
+        limit: Máximo de linhas em cada tabela.
+    """
     client = PrometheusClient()
 
     window = f'{RANGES[range_key]}s'
@@ -136,6 +161,14 @@ def tables(range_key, limit):
 
 
 def series(range_key, max_points):
+    """Retorna as séries temporais dos painéis em um período.
+
+    O intervalo entre os pontos nunca fica abaixo do intervalo de coleta. Pontos com valor não finito são omitidos.
+
+    Args:
+        range_key: Período consultado, uma das chaves de ``RANGES``.
+        max_points: Quantidade aproximada de pontos de cada série, no máximo.
+    """
     client = PrometheusClient()
 
     end = int(time.time())

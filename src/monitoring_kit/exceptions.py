@@ -4,7 +4,7 @@ from rest_framework.exceptions import APIException
 
 
 class InvalidMonitoringSettings(ImproperlyConfigured):
-    """A configuração ``MONITORING_KIT`` não pode ser usada.
+    """A configuração do kit no projeto não pode ser usada.
 
     Lançada quando a aplicação inicia e novamente no acesso, se a configuração mudar em tempo de execução.
     É um erro de configuração: corrija o módulo de settings em vez de capturá-la.
@@ -12,9 +12,9 @@ class InvalidMonitoringSettings(ImproperlyConfigured):
 
 
 class UnknownMonitoringSetting(InvalidMonitoringSettings):
-    """``MONITORING_KIT`` tem chaves que o kit não lê, geralmente por erro de digitação.
+    """A configuração tem chaves que o kit não lê, geralmente por erro de digitação.
 
-    Ignorá-las aplicaria os padrões sem avisar: um ``PROMETHEUS_JOB`` escrito errado, por exemplo,
+    Ignorá-las aplicaria os padrões sem avisar: um filtro de job escrito errado, por exemplo,
     somaria as métricas de todas as aplicações coletadas pelo Prometheus.
 
     Attributes:

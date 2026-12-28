@@ -3,9 +3,9 @@ name = "django-monitoring-kit"
 version = "0.3.0"
 description = "API de monitoramento para projetos Django + DRF, alimentada pelo Prometheus"
 readme = "README.md"
-requires-python = ">=3.12"
+requires-python = ">=3.12,<4.0"
 dependencies = [
-    "django>=5.2",
+    "django>=5.2,<6.2",
     "djangorestframework>=3.16",
     "django-prometheus>=2.4.0",
     "drf-spectacular>=0.28",
@@ -18,3 +18,19 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = "monitoring_kit"
 source-include = ["tests/**", "examples/**"]
+
+[dependency-groups]
+dev = [
+    "djangorestframework-stubs>=3.18.2",
+    "interrogate>=1.7.0",
+]
+
+[tool.interrogate]
+# Views e serializers ficam de fora: são declarativos, e o schema OpenAPI é documentado no extend_schema das views.
+# Uma docstring em um serializer também iria para o schema.
+exclude = ["tests", "**/migrations/*", "**/views.py", "**/serializers.py"]
+ignore-module = true
+ignore-init-method = true
+ignore-magic = true
+ignore-nested-classes = true
+fail-under = 50

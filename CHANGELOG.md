@@ -6,7 +6,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 [Versionamento Semântico](https://semver.org/lang/pt-BR/). Antes da 1.0.0, uma versão _minor_ pode quebrar a
 compatibilidade.
 
-## [Unreleased]
+## [Não publicado]
+
+### Modificado
+
+- O Django suportado passa a ser limitado às versões testadas: `>=5.2,<6.2`.
 
 ## [0.3.0] - 2026-12-28
 
@@ -78,7 +82,7 @@ Com um nome antigo em `MONITORING_KIT`, a aplicação não inicia e levanta `Unk
 - Cliente do Prometheus configurado em `PROMETHEUS_CLIENTS`, com timeout padrão de 10 segundos.
 - Exemplos de configuração do Prometheus e do Docker Compose.
 
-[Unreleased]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.3.0...HEAD
+[Não publicado]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gustavofg21/django-monitoring-kit/releases/tag/v0.1.0

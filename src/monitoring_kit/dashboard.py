@@ -54,13 +54,27 @@ class ExpressionSerializer(StrictSerializer):
 
 
 class SeriesDefinitionSerializer(ExpressionSerializer):
+    """Consulta de um gráfico. A linha é nomeada por ``name`` ou pelo valor do rótulo ``label`` da métrica."""
+
     variables = ('job', 'window')
 
     name = StringField(allow_blank=True, default='')
-    label = StringField(required=False)
+    label = StringField(required=False)  # pyright: ignore[reportAssignmentType]
+
+
+class StatDefinitionSerializer(ExpressionSerializer):
+    """Indicador de valor único. A sua consulta não recebe a janela de tempo do período."""
+
+    variables = ('job',)
+
+    key = StringField()
+    label = StringField()  # pyright: ignore[reportAssignmentType]
+    unit = StringField(allow_blank=True)
 
 
 class PanelDefinitionSerializer(StrictSerializer):
+    """Gráfico do dashboard, que precisa de ao menos uma série."""
+
     key = StringField()
     title = StringField()
     description = StringField(allow_blank=True)
@@ -68,15 +82,9 @@ class PanelDefinitionSerializer(StrictSerializer):
     series = SeriesDefinitionSerializer(many=True, allow_empty=False)
 
 
-class StatDefinitionSerializer(ExpressionSerializer):
-    variables = ('job',)
-
-    key = StringField()
-    label = StringField()
-    unit = StringField(allow_blank=True)
-
-
 class TableDefinitionSerializer(ExpressionSerializer):
+    """Ranking de ``tables``. ``name`` é o rótulo da métrica que identifica cada linha."""
+
     variables = ('job', 'window', 'auth_views', 'limit')
 
     key = StringField()
@@ -89,6 +97,8 @@ class TableDefinitionSerializer(ExpressionSerializer):
 
 
 class DashboardSerializer(StrictSerializer):
+    """Documento completo do dashboard. As seções são opcionais, e as chaves não se repetem dentro de uma seção."""
+
     panels = PanelDefinitionSerializer(many=True, default=list)
     stats = StatDefinitionSerializer(many=True, default=list)
     tables = TableDefinitionSerializer(many=True, default=list)
@@ -102,7 +112,11 @@ class DashboardSerializer(StrictSerializer):
 
 
 def load():
-    """Retorna o dashboard de ``MONITORING_KIT['DASHBOARD_FILE']`` ou o que acompanha o kit."""
+    """Retorna o dashboard configurado no projeto ou o que acompanha o kit, já validado.
+
+    Raises:
+        InvalidDashboard: O arquivo não pode ser lido, não é um JSON válido ou não segue o formato esperado.
+    """
     path = str(conf.get('DASHBOARD_FILE') or DEFAULT_PATH)
     prefix = f'MONITORING_KIT dashboard {path!r}'
 

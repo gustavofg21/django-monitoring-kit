@@ -18,6 +18,12 @@ DEFAULTS = {
 
 
 def user_settings():
+    """Retorna as configurações do projeto depois de validá-las.
+
+    Raises:
+        UnknownMonitoringSetting: Há chaves que o kit não lê.
+        InvalidMonitoringSettings: Configuração inválida.
+    """
     configured = getattr(settings, 'MONITORING_KIT', {})
 
     if not isinstance(configured, dict):
@@ -37,4 +43,11 @@ def user_settings():
 
 
 def get(name):
+    """Retorna uma opção configurada no projeto ou o seu padrão.
+
+    A configuração é validada a cada chamada, então mudanças em tempo de execução também são verificadas.
+
+    Args:
+        name: Nome da opção.
+    """
     return user_settings().get(name, DEFAULTS[name])
