@@ -2,6 +2,8 @@ from django.utils.module_loading import import_string
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import BasePermission
+from rest_framework.request import Request
 from rest_framework.response import Response
 
 from . import conf, panels
@@ -62,30 +64,30 @@ from .serializers import (
     ),
 )
 class MonitoringViewSet(viewsets.ViewSet):
-    def get_permissions(self):
+    def get_permissions(self) -> list[BasePermission]:
         return [import_string(path)() for path in conf.get('PERMISSION_CLASSES')]
 
     @action(detail=False, methods=['get'])
-    def stats(self, request):
+    def stats(self, request: Request) -> Response:
         return Response(panels.stats())
 
     @action(detail=False, methods=['get'])
-    def targets(self, request):
+    def targets(self, request: Request) -> Response:
         return Response(panels.targets())
 
     @action(detail=False, methods=['get'])
-    def alerts(self, request):
+    def alerts(self, request: Request) -> Response:
         return Response(panels.alerts())
 
     @action(detail=False, methods=['get'])
-    def series(self, request):
+    def series(self, request: Request) -> Response:
         query = SeriesQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
 
         return Response(panels.series(query.validated_data['range'], query.validated_data['max_points']))
 
     @action(detail=False, methods=['get'])
-    def tables(self, request):
+    def tables(self, request: Request) -> Response:
         query = TablesQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
 

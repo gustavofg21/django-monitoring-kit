@@ -8,6 +8,10 @@ compatibilidade.
 
 ## [Não publicado]
 
+### Adicionado
+
+- Type hints no pacote e o marcador `py.typed` (PEP 561), para os verificadores de tipos do projeto os usarem.
+
 ## [0.4.0] - 2026-12-28
 
 ### Adicionado

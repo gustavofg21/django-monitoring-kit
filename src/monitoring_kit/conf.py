@@ -1,8 +1,10 @@
+from typing import Any
+
 from django.conf import settings
 
 from .exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
 
-DEFAULTS = {
+DEFAULTS: dict[str, Any] = {
     'DASHBOARD_FILE': None,
     'PROMETHEUS_HEADERS': {},
     'PROMETHEUS_JOB': None,
@@ -18,7 +20,7 @@ DEFAULTS = {
 }
 
 
-def user_settings():
+def user_settings() -> dict[str, Any]:
     """Retorna as configurações do projeto depois de validá-las.
 
     Raises:
@@ -48,7 +50,7 @@ def user_settings():
     return configured
 
 
-def get(name):
+def get(name: str) -> Any:
     """Retorna uma opção configurada no projeto ou o seu padrão.
 
     A configuração é validada a cada chamada, então mudanças em tempo de execução também são verificadas.

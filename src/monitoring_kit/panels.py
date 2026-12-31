@@ -2,6 +2,7 @@ import json
 import math
 import time
 from string import Template
+from typing import Any
 
 from . import conf, dashboard
 from .clients import PrometheusClient
@@ -16,7 +17,7 @@ RANGES = {
 }
 
 
-def _render(expression, **values):
+def _render(expression: str, **values: str | int) -> str:
     """Substitui as variáveis de uma expressão do dashboard.
 
     O filtro de job vem sempre das configurações do projeto; sem um job definido, casa com qualquer um.
@@ -31,7 +32,7 @@ def _render(expression, **values):
     return Template(expression).substitute(job=job_matcher, **values)
 
 
-def stats():
+def stats() -> list[dict[str, Any]]:
     """Retorna o valor atual de cada indicador do dashboard.
 
     Só o primeiro resultado de cada consulta é usado. O valor é nulo se não houver amostras ou se ele não for finito.
@@ -80,7 +81,7 @@ def stats():
     return items
 
 
-def targets():
+def targets() -> list[dict[str, Any]]:
     """Retorna os alvos ativos do Prometheus e a saúde da última coleta de cada um.
 
     Com um job definido nas configurações, os alvos dos demais são omitidos.
@@ -110,7 +111,7 @@ def targets():
     return items
 
 
-def alerts():
+def alerts() -> list[dict[str, Any]]:
     """Retorna os alertas ativos do Prometheus, com os disparados antes dos pendentes.
 
     Com um job definido nas configurações, os alertas dos demais são omitidos. Os sem o rótulo ``job`` são mantidos:
@@ -146,7 +147,7 @@ def alerts():
     return items
 
 
-def tables(range_key, limit):
+def tables(range_key: str, limit: int) -> dict[str, Any]:
     """Retorna os rankings do dashboard em um período.
 
     Sem rotas de autenticação configuradas, as tabelas que dependem delas são omitidas. Os valores que não são tempos em
@@ -215,7 +216,7 @@ def tables(range_key, limit):
     return {'range': range_key, 'tables': items}
 
 
-def series(range_key, max_points):
+def series(range_key: str, max_points: int) -> dict[str, Any]:
     """Retorna as séries temporais dos painéis em um período.
 
     O intervalo entre os pontos nunca fica abaixo do intervalo de coleta. Pontos com valor não finito são omitidos.

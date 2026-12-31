@@ -1,3 +1,5 @@
+from collections.abc import Iterable
+
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import status
 from rest_framework.exceptions import APIException
@@ -21,7 +23,7 @@ class UnknownMonitoringSetting(InvalidMonitoringSettings):
         keys: As chaves não reconhecidas, em ordem.
     """
 
-    def __init__(self, keys, *, valid):
+    def __init__(self, keys: Iterable[object], *, valid: Iterable[str]) -> None:
         self.keys = tuple(sorted(map(str, keys)))
         unknown = ', '.join(map(repr, self.keys))
         expected = ', '.join(map(repr, sorted(valid)))
