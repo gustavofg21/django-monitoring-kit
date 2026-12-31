@@ -6,7 +6,7 @@ from typing import Any
 
 from . import conf, dashboard
 from .clients import PrometheusClient
-from .utils import finite_float
+from .utils import finite_float, render_expression
 
 RANGES = {
     '15m': 15 * 60,
@@ -15,21 +15,6 @@ RANGES = {
     '24h': 24 * 60 * 60,
     '7d': 7 * 24 * 60 * 60,
 }
-
-
-def _render(expression: str, **values: str | int) -> str:
-    """Substitui as variáveis de uma expressão do dashboard.
-
-    O filtro de job vem sempre das configurações do projeto; sem um job definido, casa com qualquer um.
-
-    Args:
-        expression: Consulta PromQL com as variáveis a substituir.
-        values: Valores das demais variáveis usadas pela consulta.
-    """
-    job = conf.get('PROMETHEUS_JOB')
-    job_matcher = f'job={json.dumps(job)}' if job else 'job=~".*"'
-
-    return Template(expression).substitute(job=job_matcher, **values)
 
 
 def stats() -> list[dict[str, Any]]:
@@ -41,7 +26,7 @@ def stats() -> list[dict[str, Any]]:
     client = PrometheusClient()
     definitions = dashboard.load()['stats']
 
-    results = client.query_many([_render(stat['expression']) for stat in definitions])
+    results = client.query_many([render_expression(stat['expression']) for stat in definitions])
     items = []
 
     for stat, result in zip(definitions, results, strict=True):
@@ -171,7 +156,8 @@ def tables(range_key: str, limit: int) -> dict[str, Any]:
         ]
 
     expressions = [
-        _render(table['expression'], window=window, auth_views=auth_matcher, limit=limit) for table in definitions
+        render_expression(table['expression'], window=window, auth_views=auth_matcher, limit=limit)
+        for table in definitions
     ]
 
     results = client.query_many(expressions)
@@ -237,7 +223,9 @@ def series(range_key: str, max_points: int) -> dict[str, Any]:
     window = f'{max(interval, step) * 4}s'
 
     definitions = dashboard.load()['panels']
-    expressions = [_render(item['expression'], window=window) for panel in definitions for item in panel['series']]
+    expressions = [
+        render_expression(item['expression'], window=window) for panel in definitions for item in panel['series']
+    ]
     results = iter(client.query_range_many(expressions, start, end, step))
 
     panels = []
