@@ -1,12 +1,28 @@
 # django-monitoring-kit
 
-API de monitoramento para projetos Django + DRF. Ela consulta um Prometheus e devolve indicadores, séries temporais,
-rankings de rotas, a saúde das coletas e os alertas
-ativos.
+[![Test](https://github.com/gustavofg21/django-monitoring-kit/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/gustavofg21/django-monitoring-kit/actions/workflows/test.yml)
 
-Requer Python 3.12+, Django 5.2 a 6.1 e um Prometheus acessível pela API.
+API de monitoramento para projetos Django + DRF. Ela consulta um Prometheus e devolve JSON pronto para o seu painel,
+sem que o frontend precise escrever PromQL nem acessar o Prometheus.
 
-## Instalação
+## Funcionalidades
+
+- **Indicadores** atuais, como requisições por segundo, erros 5xx e latência p95, com limiares opcionais de alerta.
+- **Séries temporais** de requisições, status HTTP, latência, banco de dados, exceções e volume de dados.
+- **Rankings** de rotas mais lentas, mais usadas e com mais erros, além de acessos negados e exceções.
+- **Saúde das coletas** e **alertas** ativos do Prometheus.
+- **Dashboard em JSON**: troque os indicadores, gráficos e tabelas sem mudar o código.
+- **Acesso restrito** por permissão, cache curto das respostas, schema OpenAPI com `drf-spectacular` e type hints.
+
+## Requisitos
+
+- Python 3.12+
+- Django 5.2 a 6.1 e Django REST framework 3.16+
+- Um Prometheus acessível pela API
+
+## Início rápido
+
+### 1. Instale
 
 ```bash
 uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.4.0
@@ -14,9 +30,7 @@ uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.4.0
 pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.4.0"
 ```
 
-## Configuração
-
-### 1. `settings.py`
+### 2. Configure o `settings.py`
 
 ```python
 INSTALLED_APPS = [
@@ -39,12 +53,9 @@ MONITORING_KIT = {
 }
 ```
 
-`PROMETHEUS_TIMEOUT` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 15. Mantenha-o abaixo do
-timeout do seu servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
-
 Sem o engine do `django_prometheus`, os painéis de banco ficam vazios. Há engines equivalentes para MySQL e SQLite.
 
-### 2. `urls.py`
+### 3. Inclua as rotas
 
 ```python
 urlpatterns = [
@@ -53,10 +64,10 @@ urlpatterns = [
 ]
 ```
 
-A segunda linha cria o `/metrics`, que **não tem autenticação**. Exponha-o apenas na rede interna: não o publique no proxy
-reverso.
+A segunda linha cria o `/metrics`, que **não tem autenticação**. Exponha-o apenas na rede interna: não o publique no
+proxy reverso.
 
-### 3. Banco
+### 4. Aplique as migrações
 
 ```bash
 python manage.py migrate
@@ -64,12 +75,52 @@ python manage.py migrate
 
 Cria a permissão `monitoring_kit.view_monitoring`. Nenhuma tabela nova é criada.
 
-### 4. Prometheus
+### 5. Suba o Prometheus
 
-Há um exemplo de configuração e de serviço do compose na pasta `examples/` do repositório.
-Troque `api:8000` pelo endereço da sua aplicação e inclua esse nome de host no `ALLOWED_HOSTS`, senão a coleta recebe 400.
+Há um exemplo de configuração e de serviço do compose na pasta [`examples/`](examples/). Troque `api:8000` pelo endereço
+da sua aplicação e inclua esse nome de host no `ALLOWED_HOSTS`, senão a coleta recebe 400.
 
-### 5. Gunicorn com mais de um worker
+### 6. Consulte a API
+
+Com a autenticação padrão do DRF e um superusuário:
+
+```bash
+curl -u admin http://localhost:8000/api/v1/monitoring/stats/
+```
+
+A resposta tem este formato (trecho, com valores ilustrativos):
+
+```json
+[
+  {
+    "key": "requests",
+    "label": "Requisições",
+    "unit": "req/s",
+    "value": 12.4,
+    "warning": null,
+    "critical": null,
+    "status": null
+  },
+  {
+    "key": "latency_p95",
+    "label": "Latência p95",
+    "unit": "s",
+    "value": 0.182,
+    "warning": null,
+    "critical": null,
+    "status": null
+  }
+]
+```
+
+## Produção
+
+### Timeout
+
+`PROMETHEUS_TIMEOUT` é o limite, em segundos, de cada consulta ao Prometheus. O padrão é 15. Mantenha-o abaixo do
+timeout do seu servidor (30 s no Gunicorn), para que um Prometheus lento resulte em 503 e não derrube o worker.
+
+### Gunicorn com mais de um worker
 
 Sem o modo multiprocesso, cada coleta lê os números de um worker só. Defina a variável `PROMETHEUS_MULTIPROC_DIR` com um
 diretório vazio e gravável, limpe-o a cada inicialização e adicione ao `gunicorn.conf.py`:
