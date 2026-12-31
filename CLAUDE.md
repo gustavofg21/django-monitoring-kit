@@ -72,3 +72,8 @@ O trabalho acontece na `development`. Para publicar uma versão:
 2. Crie a tag anotada `vX.Y.Z` na `development` e envie o branch e a tag.
 3. Abra o PR para a `main` e faça o merge com **merge commit** (sem squash nem rebase), para o commit da tag entrar no
    histórico da `main`.
+4. Depois do merge, crie o release no GitHub com o texto da versão no `CHANGELOG.md`:
+   `gh release create vX.Y.Z --verify-tag --title vX.Y.Z --notes-file <arquivo>`. No arquivo, junte as linhas quebradas
+   de cada parágrafo e item (o release mostra as quebras) e termine com
+   `**Changelog completo:** https://github.com/gustavofg21/django-monitoring-kit/compare/vA.B.C...vX.Y.Z`, em que
+   `vA.B.C` é a versão anterior.

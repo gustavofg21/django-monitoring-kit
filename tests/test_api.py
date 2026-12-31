@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import Group, Permission, User
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -49,6 +50,7 @@ class MonitoringApiTests(TestCase):
         patcher = mock.patch('monitoring_kit.clients.urlopen', self.prometheus)
         patcher.start()
         self.addCleanup(patcher.stop)
+        cache.clear()
 
         self.client = APIClient()
         self.user = User.objects.create_user('ana')
@@ -245,6 +247,65 @@ class MonitoringApiTests(TestCase):
 
         self.assertIn('HTTP 400 to query: parse error: unexpected ) (query: ', logs.output[0])
 
+    def test_cached_response_is_shared_between_users(self):
+        self.login(User.objects.create_superuser('root'))
+        first = self.get('stats')
+        queries = len(self.prometheus.expressions)
+
+        self.login(User.objects.create_superuser('bia'))
+        second = self.get('stats')
+
+        self.assertEqual(second.json(), first.json())
+        self.assertEqual(len(self.prometheus.expressions), queries)
+        self.assertIn('private', second['Cache-Control'])
+        self.assertIn('max-age=15', second['Cache-Control'])
+
+    def test_cache_does_not_bypass_permissions(self):
+        self.login(User.objects.create_superuser('root'))
+        self.assert_status(200)
+
+        self.login()
+        self.assert_status(403)
+
+        self.client = APIClient()
+        self.assert_status(403)
+
+    def test_each_query_string_is_cached_apart(self):
+        self.login(User.objects.create_superuser('root'))
+
+        for range_key in ('1h', '6h'):
+            response = self.client.get('/api/monitoring/series/', {'range': range_key})
+
+            self.assertEqual(response.json()['range'], range_key)
+
+    def test_failures_are_not_cached(self):
+        self.login(User.objects.create_superuser('root'))
+
+        with (
+            mock.patch('monitoring_kit.clients.urlopen', side_effect=URLError('connection refused')),
+            self.assertLogs('monitoring_kit', 'WARNING'),
+        ):
+            self.assert_status(503)
+
+        self.assert_status(200)
+
+    @override_settings(MONITORING_KIT={**settings.MONITORING_KIT, 'CACHE_TIMEOUT': 0})
+    def test_cache_can_be_disabled(self):
+        self.login(User.objects.create_superuser('root'))
+        self.get('stats')
+        queries = len(self.prometheus.expressions)
+
+        self.get('stats')
+
+        self.assertEqual(len(self.prometheus.expressions), queries * 2)
+
+    def test_browsable_api_is_not_served(self):
+        self.login(User.objects.create_superuser('root'))
+
+        response = self.client.get('/api/monitoring/stats/', headers={'accept': 'text/html,*/*'})
+
+        self.assertEqual(response['Content-Type'], 'application/json')
+
     def test_stat_status_follows_the_thresholds(self):
         self.login(User.objects.create_superuser('root'))
         self.prometheus.samples = [{'value': [0, '90']}]
@@ -354,6 +415,15 @@ class ConfigurationTests(TestCase):
             with (
                 self.subTest(value=value),
                 override_settings(MONITORING_KIT={'SCRAPE_INTERVAL': value}),
+                self.assertRaises(InvalidMonitoringSettings),
+            ):
+                apps.get_app_config('monitoring_kit').ready()
+
+    def test_cache_timeout_must_not_be_negative(self):
+        for value in (-1, '15', 1.5, True, None):
+            with (
+                self.subTest(value=value),
+                override_settings(MONITORING_KIT={'CACHE_TIMEOUT': value}),
                 self.assertRaises(InvalidMonitoringSettings),
             ):
                 apps.get_app_config('monitoring_kit').ready()

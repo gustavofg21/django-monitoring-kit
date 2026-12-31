@@ -5,7 +5,7 @@ from string import Template
 from . import conf
 
 
-def finite_float(raw):
+def finite_float(raw: str) -> float | None:
     """
     Converte um valor do Prometheus em ``float``, ou em ``None`` se ele não for finito.
 
@@ -20,7 +20,7 @@ def finite_float(raw):
     return value
 
 
-def render_expression(expression, **values):
+def render_expression(expression: str, **values: str | int) -> str:
     """Substitui as variáveis de uma expressão do dashboard.
 
     O filtro de job vem sempre das configurações do projeto; sem um job definido, casa com qualquer um.

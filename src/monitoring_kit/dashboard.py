@@ -3,6 +3,7 @@ import math
 from collections.abc import Mapping
 from pathlib import Path
 from string import Template
+from typing import Any
 
 from rest_framework import serializers
 
@@ -15,7 +16,7 @@ DEFAULT_PATH = Path(__file__).with_name('dashboard.json')
 class StringField(serializers.CharField):
     """``CharField`` que recusa números em vez de convertê-los em texto."""
 
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: Any) -> str:
         if not isinstance(data, str):
             self.fail('invalid')
 
@@ -25,7 +26,7 @@ class StringField(serializers.CharField):
 class NumberField(serializers.FloatField):
     """``FloatField`` que recusa textos, booleanos e valores não finitos."""
 
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: Any) -> float:
         if type(data) not in (int, float) or not math.isfinite(data):
             self.fail('invalid')
 
@@ -35,7 +36,7 @@ class NumberField(serializers.FloatField):
 class StrictSerializer(serializers.Serializer):
     """Serializer que recusa campos não declarados, que o DRF descartaria sem avisar."""
 
-    def to_internal_value(self, data):
+    def to_internal_value(self, data: Any) -> Any:
         if isinstance(data, Mapping):
             unknown = data.keys() - self.fields.keys()
 
@@ -48,11 +49,11 @@ class StrictSerializer(serializers.Serializer):
 class ExpressionSerializer(StrictSerializer):
     """Base das definições com uma consulta PromQL que aceita as variáveis de ``variables``."""
 
-    variables = ()
+    variables: tuple[str, ...] = ()
 
     expression = StringField()
 
-    def validate_expression(self, expression):
+    def validate_expression(self, expression: str) -> str:
         try:
             Template(expression).substitute(dict.fromkeys(self.variables, ''))
         except KeyError as error:
@@ -87,7 +88,7 @@ class StatDefinitionSerializer(ExpressionSerializer):
     warning = NumberField(required=False)
     critical = NumberField(required=False)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         if ('warning' in attrs) != ('critical' in attrs):
             raise serializers.ValidationError('Set both "warning" and "critical", or neither.')
 
@@ -128,7 +129,7 @@ class DashboardSerializer(StrictSerializer):
     stats = StatDefinitionSerializer(many=True, default=list)
     tables = TableDefinitionSerializer(many=True, default=list)
 
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         for section, items in attrs.items():
             if len(items) != len({item['key'] for item in items}):
                 raise serializers.ValidationError({section: ['Every "key" must be unique.']})
@@ -136,7 +137,7 @@ class DashboardSerializer(StrictSerializer):
         return attrs
 
 
-def load():
+def load() -> dict[str, Any]:
     """Retorna o dashboard configurado no projeto ou o que acompanha o kit, já validado.
 
     Raises:

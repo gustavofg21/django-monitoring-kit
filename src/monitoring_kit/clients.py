@@ -3,9 +3,11 @@
 import base64
 import json
 import logging
+from collections.abc import Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.client import HTTPException
+from typing import Any
 from urllib.error import HTTPError
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -21,14 +23,14 @@ MAX_WORKERS = 8
 class PrometheusClient:
     """Cliente da API HTTP do Prometheus configurado no projeto."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         url = conf.get('PROMETHEUS_URL')
 
         if not url:
             raise InvalidMonitoringSettings("MONITORING_KIT['PROMETHEUS_URL'] is required.")
 
         parts = urlsplit(url.rstrip('/'))
-        self.headers = {}
+        self.headers: dict[str, str] = {}
 
         # O urllib não aceita usuário e senha na URL: eles viram o header de basic auth.
         if '@' in parts.netloc:
@@ -42,7 +44,7 @@ class PrometheusClient:
         self.url = parts.geturl()
         self.timeout = conf.get('PROMETHEUS_TIMEOUT')
 
-    def get(self, path, params=None):
+    def get(self, path: str, params: Mapping[str, str | int] | None = None) -> Any:
         """Faz um GET na API do Prometheus e retorna os dados da resposta.
 
         Args:
@@ -88,7 +90,7 @@ class PrometheusClient:
 
         return body['data']
 
-    def query(self, expression):
+    def query(self, expression: str) -> list[dict[str, Any]]:
         """Executa uma consulta instantânea e retorna os resultados.
 
         Args:
@@ -101,7 +103,7 @@ class PrometheusClient:
         data = self.get('query', params)
         return data['result']
 
-    def query_many(self, expressions):
+    def query_many(self, expressions: Iterable[str]) -> list[list[dict[str, Any]]]:
         """Executa várias consultas instantâneas em paralelo e retorna os resultados na ordem recebida.
 
         Args:
@@ -110,7 +112,7 @@ class PrometheusClient:
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             return list(executor.map(self.query, expressions))
 
-    def query_range(self, expression, start, end, step):
+    def query_range(self, expression: str, start: int, end: int, step: int) -> list[dict[str, Any]]:
         """Executa uma consulta ao longo de um período e retorna os resultados.
 
         Args:
@@ -129,7 +131,9 @@ class PrometheusClient:
         data = self.get('query_range', params)
         return data['result']
 
-    def query_range_many(self, expressions, start, end, step):
+    def query_range_many(
+        self, expressions: Iterable[str], start: int, end: int, step: int
+    ) -> list[list[dict[str, Any]]]:
         """Executa várias consultas de período em paralelo e retorna os resultados na ordem recebida.
 
         Args:
@@ -143,7 +147,7 @@ class PrometheusClient:
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             return list(executor.map(query, expressions))
 
-    def active_targets(self):
+    def active_targets(self) -> list[dict[str, Any]]:
         """Retorna os alvos que o Prometheus está coletando."""
         params = {
             'state': 'active',
@@ -152,7 +156,7 @@ class PrometheusClient:
         data = self.get('targets', params)
         return data['activeTargets']
 
-    def alerts(self):
+    def alerts(self) -> list[dict[str, Any]]:
         """Retorna os alertas pendentes e disparados das regras do Prometheus."""
         data = self.get('alerts')
         return data['alerts']

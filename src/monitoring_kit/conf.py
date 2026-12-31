@@ -1,8 +1,11 @@
+from typing import Any
+
 from django.conf import settings
 
 from .exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
 
-DEFAULTS = {
+DEFAULTS: dict[str, Any] = {
+    'CACHE_TIMEOUT': 15,
     'DASHBOARD_FILE': None,
     'PROMETHEUS_HEADERS': {},
     'PROMETHEUS_JOB': None,
@@ -18,7 +21,7 @@ DEFAULTS = {
 }
 
 
-def user_settings():
+def user_settings() -> dict[str, Any]:
     """Retorna as configurações do projeto depois de validá-las.
 
     Raises:
@@ -40,6 +43,11 @@ def user_settings():
     if type(interval) is not int or interval < 1:
         raise InvalidMonitoringSettings("MONITORING_KIT['SCRAPE_INTERVAL'] must be a positive number of seconds.")
 
+    cache_timeout = configured.get('CACHE_TIMEOUT', DEFAULTS['CACHE_TIMEOUT'])
+
+    if type(cache_timeout) is not int or cache_timeout < 0:
+        raise InvalidMonitoringSettings("MONITORING_KIT['CACHE_TIMEOUT'] must be zero or a positive number of seconds.")
+
     headers = configured.get('PROMETHEUS_HEADERS', DEFAULTS['PROMETHEUS_HEADERS'])
 
     if not isinstance(headers, dict) or not all(isinstance(item, str) for pair in headers.items() for item in pair):
@@ -48,7 +56,7 @@ def user_settings():
     return configured
 
 
-def get(name):
+def get(name: str) -> Any:
     """Retorna uma opção configurada no projeto ou o seu padrão.
 
     A configuração é validada a cada chamada, então mudanças em tempo de execução também são verificadas.

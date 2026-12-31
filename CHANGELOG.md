@@ -8,6 +8,18 @@ compatibilidade.
 
 ## [Não publicado]
 
+## [0.5.0] - 2026-12-31
+
+### Adicionado
+
+- Type hints no pacote e o marcador `py.typed` (PEP 561), para os verificadores de tipos do projeto os usarem.
+- Cache das respostas dos endpoints, compartilhado entre os usuários, com a duração em `CACHE_TIMEOUT` (15 segundos por
+  padrão; `0` desliga).
+
+### Modificado
+
+- A browsable API do DRF deixa de ser servida nos endpoints de monitoramento.
+
 ## [0.4.0] - 2026-12-28
 
 ### Adicionado
@@ -92,7 +104,8 @@ Com um nome antigo em `MONITORING_KIT`, a aplicação não inicia e levanta `Unk
 - Cliente do Prometheus configurado em `PROMETHEUS_CLIENTS`, com timeout padrão de 10 segundos.
 - Exemplos de configuração do Prometheus e do Docker Compose.
 
-[Não publicado]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.4.0...HEAD
+[Não publicado]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/gustavofg21/django-monitoring-kit/compare/v0.1.0...v0.2.0
