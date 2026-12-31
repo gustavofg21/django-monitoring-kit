@@ -25,9 +25,9 @@ sem que o frontend precise escrever PromQL nem acessar o Prometheus.
 ### 1. Instale
 
 ```bash
-uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.4.0
+uv add git+https://github.com/gustavofg21/django-monitoring-kit --tag v0.5.0
 # ou
-pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.4.0"
+pip install "git+https://github.com/gustavofg21/django-monitoring-kit.git@v0.5.0"
 ```
 
 ### 2. Configure o `settings.py`
