@@ -111,6 +111,7 @@ MONITORING_KIT = {
     'AUTH_VIEWS': ['login', 'token_refresh', 'admin:.*'],
     'DASHBOARD_FILE': BASE_DIR / 'monitoring.json',
     'SCRAPE_INTERVAL': 15,
+    'CACHE_TIMEOUT': 15,
 }
 ```
 
@@ -125,6 +126,20 @@ MONITORING_KIT = {
 | `AUTH_VIEWS`          | `['admin:.*']`                                | Nomes de rota (expressões regulares) da tabela "Autenticação e admin". Lista vazia remove a tabela.                                                     |
 | `DASHBOARD_FILE`      | `None`                                        | Caminho de um JSON que substitui os indicadores, gráficos e tabelas. Veja [Dashboard](#dashboard).                                                      |
 | `SCRAPE_INTERVAL`     | `15`                                          | `scrape_interval` do Prometheus, em segundos. Define o menor `step` e a menor janela do `rate()`.                                                       |
+| `CACHE_TIMEOUT`       | `15`                                          | Segundos em que cada resposta fica em cache. `0` desliga. Veja [Cache](#cache).                                                                         |
+
+## Cache
+
+As respostas ficam no cache `default` do Django por `CACHE_TIMEOUT` segundos, para que várias pessoas com o painel
+aberto não repitam as consultas ao Prometheus. O cache é compartilhado entre os usuários, e a permissão é verificada em
+toda requisição.
+
+- A chave considera a URL, com os parâmetros, e o header `Accept`.
+- Só respostas bem-sucedidas são guardadas: um 503 é tentado de novo na requisição seguinte.
+- As respostas levam `Cache-Control: max-age` e `private`, então o navegador também as reaproveita.
+- Sem `CACHES` no `settings.py`, o Django usa a memória local, e cada worker tem o seu cache. Para compartilhá-lo, use um
+  backend como o Redis.
+- A browsable API do DRF fica desativada nesses endpoints, pois o HTML dela traz dados do usuário.
 
 ## Dashboard
 

@@ -5,6 +5,7 @@ from django.conf import settings
 from .exceptions import InvalidMonitoringSettings, UnknownMonitoringSetting
 
 DEFAULTS: dict[str, Any] = {
+    'CACHE_TIMEOUT': 15,
     'DASHBOARD_FILE': None,
     'PROMETHEUS_HEADERS': {},
     'PROMETHEUS_JOB': None,
@@ -41,6 +42,11 @@ def user_settings() -> dict[str, Any]:
 
     if type(interval) is not int or interval < 1:
         raise InvalidMonitoringSettings("MONITORING_KIT['SCRAPE_INTERVAL'] must be a positive number of seconds.")
+
+    cache_timeout = configured.get('CACHE_TIMEOUT', DEFAULTS['CACHE_TIMEOUT'])
+
+    if type(cache_timeout) is not int or cache_timeout < 0:
+        raise InvalidMonitoringSettings("MONITORING_KIT['CACHE_TIMEOUT'] must be zero or a positive number of seconds.")
 
     headers = configured.get('PROMETHEUS_HEADERS', DEFAULTS['PROMETHEUS_HEADERS'])
 

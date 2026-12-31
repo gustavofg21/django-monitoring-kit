@@ -11,6 +11,12 @@ compatibilidade.
 ### Adicionado
 
 - Type hints no pacote e o marcador `py.typed` (PEP 561), para os verificadores de tipos do projeto os usarem.
+- Cache das respostas dos endpoints, compartilhado entre os usuários, com a duração em `CACHE_TIMEOUT` (15 segundos por
+  padrão; `0` desliga).
+
+### Modificado
+
+- A browsable API do DRF deixa de ser servida nos endpoints de monitoramento.
 
 ## [0.4.0] - 2026-12-28
 
